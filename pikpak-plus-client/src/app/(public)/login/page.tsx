@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import axios from "axios";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,13 +18,13 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { BrandLogo } from "@/components/brand-logo";
 import { Loader2 } from "lucide-react";
 
-export default function LoginPage() {
+function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
-  const router = useRouter();
+  const searchParams = useSearchParams();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,11 +32,21 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      await login(email, password);
-      // Redirect handled by AuthProvider/Router
-    } catch (err: any) {
-      if (err.response?.data?.message) {
-        setError(err.response.data.message);
+      // Only same-site paths; never bounce back to the auth pages
+      const fromParam = searchParams.get("from");
+      const target =
+        fromParam &&
+        fromParam.startsWith("/") &&
+        !fromParam.startsWith("//") &&
+        !fromParam.startsWith("/login") &&
+        !fromParam.startsWith("/register")
+          ? fromParam
+          : "/dashboard";
+
+      await login(email, password, target);
+    } catch (err: unknown) {
+      if (axios.isAxiosError(err) && err.response?.data?.message) {
+        setError(String(err.response.data.message));
       } else {
         setError("Failed to login. Please check your credentials.");
       }
@@ -45,10 +56,6 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="td-auth">
-      <div className="td-auth-inner">
-        <BrandLogo tone="plain" />
-
         <Card className="td-card">
           <CardHeader className="td-card-head">
             <h1 className="td-title">Sign In</h1>
@@ -115,13 +122,35 @@ export default function LoginPage() {
           </CardContent>
           <CardFooter className="td-card-foot">
             <p className="td-meta">
-              Don't have an account?{" "}
+              Don&apos;t have an account?{" "}
               <Link href="/register" className="td-link">
                 Sign up
               </Link>
             </p>
           </CardFooter>
         </Card>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <main className="td-auth">
+      <div className="td-auth-inner">
+        <BrandLogo tone="plain" />
+        <Suspense
+          fallback={
+            <Card className="td-card">
+              <div className="flex justify-center items-center py-12">
+                <Loader2
+                  className="td-spinner h-6 w-6 animate-spin"
+                  aria-hidden="true"
+                />
+              </div>
+            </Card>
+          }
+        >
+          <LoginForm />
+        </Suspense>
       </div>
     </main>
   );
