@@ -482,9 +482,18 @@ body:has(.td-public) .text-destructive {
   padding-inline: var(--td-gutter);
 }
 
-.td-topbar .td-wrap > div {
+/* The app Header is a sticky glass bar; inside the top bar it sits flat */
+.td-topbar .td-wrap > header {
+  position: static;
+  background: transparent;
+  border-bottom: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.td-topbar .td-wrap > header > div {
   max-width: none;
-  padding: 12px 0;
+  padding-inline: 0;
 }
 
 /* ---------- FAQ page ---------- */

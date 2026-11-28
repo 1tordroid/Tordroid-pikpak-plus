@@ -5,12 +5,18 @@ Covers: /register, /login, /logout, /me, /forgot-password, /reset-password.
 
 from __future__ import annotations
 
+INVITE = "test-family-invite"
+
 
 def test_register_success(test_client):
     """Test user registration with valid parameters."""
     response = test_client.post(
         "/register",
-        json={"email": "newuser@example.com", "password": "securePassword123!"},
+        json={
+            "email": "newuser@example.com",
+            "password": "securePassword123!",
+            "invite_code": INVITE,
+        },
     )
     assert response.status_code == 201
     data = response.get_json()
@@ -22,20 +28,22 @@ def test_register_success(test_client):
 def test_register_validation_failures(test_client):
     """Test user registration validation edge cases."""
     # Missing fields
-    res = test_client.post("/register", json={})
+    res = test_client.post("/register", json={"invite_code": INVITE})
     assert res.status_code == 400
     assert "Missing required fields" in res.get_json()["error"]
 
     # Invalid email format
     res = test_client.post(
-        "/register", json={"email": "not-an-email", "password": "securePassword123!"}
+        "/register",
+        json={"email": "not-an-email", "password": "securePassword123!", "invite_code": INVITE},
     )
     assert res.status_code == 400
     assert "Invalid email" in res.get_json()["error"]
 
     # Weak password (< 6 characters)
     res = test_client.post(
-        "/register", json={"email": "valid@example.com", "password": "123"}
+        "/register",
+        json={"email": "valid@example.com", "password": "123", "invite_code": INVITE},
     )
     assert res.status_code == 400
     assert "Weak password" in res.get_json()["error"]
@@ -46,10 +54,45 @@ def test_register_duplicate_email(test_client):
     # user@example.com is seeded in memory_supabase fixture
     res = test_client.post(
         "/register",
-        json={"email": "user@example.com", "password": "securePassword123!"},
+        json={
+            "email": "user@example.com",
+            "password": "securePassword123!",
+            "invite_code": INVITE,
+        },
     )
     assert res.status_code == 400
     assert "Registration failed" in res.get_json()["error"]
+
+
+
+def test_register_requires_invite_code(test_client):
+    """Tordroid Plus: sign-up needs the family invite code."""
+    body = {"email": "stranger@example.com", "password": "securePassword123!"}
+
+    res = test_client.post("/register", json=body)
+    assert res.status_code == 403
+    assert res.get_json()["error"] == "Invalid invite code"
+
+    res = test_client.post("/register", json={**body, "invite_code": "wrong-code"})
+    assert res.status_code == 403
+    assert res.get_json()["error"] == "Invalid invite code"
+
+    # A non-string code is refused, not a server error
+    res = test_client.post("/register", json={**body, "invite_code": 12345})
+    assert res.status_code == 403
+
+
+def test_register_closed_without_invite_code_configured(test_client, monkeypatch):
+    """Tordroid Plus: with no FAMILY_INVITE_CODE set, registration is closed."""
+    from app.core.config import AppConfig
+
+    monkeypatch.setattr(AppConfig, "FAMILY_INVITE_CODE", "")
+    res = test_client.post(
+        "/register",
+        json={"email": "newuser2@example.com", "password": "securePassword123!", "invite_code": ""},
+    )
+    assert res.status_code == 403
+    assert res.get_json()["error"] == "Registration closed"
 
 
 def test_login_success(test_client):

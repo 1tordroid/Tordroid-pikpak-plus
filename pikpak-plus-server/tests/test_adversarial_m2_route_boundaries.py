@@ -277,7 +277,7 @@ def test_route_auth_password_length_matrix(test_client):
     # Short password (5 chars)
     res = test_client.post(
         "/register",
-        json={"email": "pass_short@example.com", "password": "12345"}
+        json={"email": "pass_short@example.com", "password": "12345", "invite_code": "test-family-invite"}
     )
     assert res.status_code == 400
     assert "at least 6 characters" in res.get_json()["message"]
@@ -285,7 +285,7 @@ def test_route_auth_password_length_matrix(test_client):
     # Oversized password (129 chars)
     res = test_client.post(
         "/register",
-        json={"email": "pass_over@example.com", "password": "a" * 129}
+        json={"email": "pass_over@example.com", "password": "a" * 129, "invite_code": "test-family-invite"}
     )
     assert res.status_code == 400
     assert "cannot exceed 128 characters" in res.get_json()["message"]
@@ -293,7 +293,7 @@ def test_route_auth_password_length_matrix(test_client):
     # Massive 50,000-char password (bcrypt DoS attempt)
     res = test_client.post(
         "/register",
-        json={"email": "pass_dos@example.com", "password": "a" * 50000}
+        json={"email": "pass_dos@example.com", "password": "a" * 50000, "invite_code": "test-family-invite"}
     )
     assert res.status_code == 400
     assert "cannot exceed 128 characters" in res.get_json()["message"]
@@ -302,12 +302,12 @@ def test_route_auth_password_length_matrix(test_client):
 def test_route_auth_email_length_matrix(test_client):
     """Test email length boundaries and oversized payloads on /register and /forgot-password."""
     # Too short (< 5 chars)
-    res = test_client.post("/register", json={"email": "a@b", "password": "password123"})
+    res = test_client.post("/register", json={"email": "a@b", "password": "password123", "invite_code": "test-family-invite"})
     assert res.status_code == 400
 
     # Exceeds max length (> 254 chars)
     oversized_email = "a" * 243 + "@example.com"
-    res = test_client.post("/register", json={"email": oversized_email, "password": "password123"})
+    res = test_client.post("/register", json={"email": oversized_email, "password": "password123", "invite_code": "test-family-invite"})
     assert res.status_code == 400
 
     # Massive 10,000-char email
@@ -352,7 +352,7 @@ def test_route_add_task_url_length_boundaries(test_client, auth_headers):
 def test_route_sqli_patterns_rejected(test_client, admin_headers, sqli_payload):
     """Verify various SQL injection / escape vectors in emails are rejected."""
     # 1. /register
-    res_reg = test_client.post("/register", json={"email": sqli_payload, "password": "Password123!"})
+    res_reg = test_client.post("/register", json={"email": sqli_payload, "password": "Password123!", "invite_code": "test-family-invite"})
     assert res_reg.status_code == 400
 
     # 2. /forgot-password
@@ -401,12 +401,16 @@ def test_route_path_traversal_in_share_id(test_client, auth_headers):
     assert res.status_code in {200, 400}
 
 
-def test_route_webdav_create_empty_or_whitespace_name(test_client):
+def test_route_webdav_create_empty_or_whitespace_name(test_client, admin_headers):
     """Verify /webdav/application rejects empty or whitespace names."""
-    res_empty = test_client.post("/webdav/application", json={"application_name": ""})
+    res_empty = test_client.post(
+        "/webdav/application", json={"application_name": ""}, headers=admin_headers
+    )
     assert res_empty.status_code == 400
 
-    res_ws = test_client.post("/webdav/application", json={"application_name": "   \t\n  "})
+    res_ws = test_client.post(
+        "/webdav/application", json={"application_name": "   \t\n  "}, headers=admin_headers
+    )
     assert res_ws.status_code == 400
 
 
@@ -421,10 +425,10 @@ def test_route_webdav_create_empty_or_whitespace_name(test_client):
     ("/reset-password", "post", None),
     ("/add", "post", "auth_headers"),
     ("/share", "post", "auth_headers"),
-    ("/webdav/toggle", "post", None),
-    ("/webdav/application", "post", None),
-    ("/webdav/application", "delete", None),
-    ("/webdav/application", "patch", None),
+    ("/webdav/toggle", "post", "admin_headers"),
+    ("/webdav/application", "post", "admin_headers"),
+    ("/webdav/application", "delete", "admin_headers"),
+    ("/webdav/application", "patch", "admin_headers"),
     ("/admin/users", "post", "admin_headers"),
 ])
 def test_all_mutating_routes_reject_malformed_or_non_dict_json(

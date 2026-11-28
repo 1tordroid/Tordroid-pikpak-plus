@@ -13,6 +13,7 @@ from __future__ import annotations
 import datetime
 
 import jwt
+import pytest
 
 from app.core.auth import hash_password
 from app.core.config import AppConfig, _resolve_jwt_secret
@@ -63,11 +64,33 @@ def test_pikpak_user_environment_precedence(monkeypatch):
 # ==============================================================================
 # 2. Anti-IP Spoofing & Trusted Proxy Tests
 # ==============================================================================
+# Tordroid Plus does not put @internal_only on any route: behind the web app's
+# /api rewrite every request reaches Flask from the web container's private
+# address, which the decorator treats as internal. The decorator itself is
+# still exercised on a probe route, and the WebDAV management routes are
+# checked to need an admin sign-in whatever the source address or token.
 
-def test_internal_only_untrusted_peer_spoofed_forwarded_for_blocked(test_client):
+@pytest.fixture
+def internal_probe(flask_app):
+    """A throwaway app with one @internal_only route (uses the test AppConfig)."""
+    from flask import Flask, jsonify
+
+    from app.core.auth import internal_only
+
+    probe_app = Flask("internal_only_probe")
+
+    @probe_app.route("/probe")
+    @internal_only
+    def probe():
+        return jsonify({"status": "ok"})
+
+    return probe_app.test_client()
+
+
+def test_internal_only_untrusted_peer_spoofed_forwarded_for_blocked(internal_probe):
     """Untrusted peer (e.g. 203.0.113.50) claiming X-Forwarded-For: 127.0.0.1 must be rejected."""
-    res = test_client.get(
-        "/webdav/applications",
+    res = internal_probe.get(
+        "/probe",
         headers={"X-Forwarded-For": "127.0.0.1"},
         environ_overrides={"REMOTE_ADDR": "203.0.113.50"},
     )
@@ -75,20 +98,20 @@ def test_internal_only_untrusted_peer_spoofed_forwarded_for_blocked(test_client)
     assert res.get_json()["error"] == "Access denied"
 
 
-def test_internal_only_trusted_proxy_external_client_blocked(test_client):
+def test_internal_only_trusted_proxy_external_client_blocked(internal_probe):
     """Trusted proxy (10.0.0.1) forwarding real external client IP must be rejected."""
-    res = test_client.get(
-        "/webdav/applications",
+    res = internal_probe.get(
+        "/probe",
         headers={"X-Forwarded-For": "203.0.113.88, 10.0.0.1"},
         environ_overrides={"REMOTE_ADDR": "10.0.0.1"},
     )
     assert res.status_code == 403
 
 
-def test_internal_only_external_client_with_forged_loopback_header_blocked(test_client):
+def test_internal_only_external_client_with_forged_loopback_header_blocked(internal_probe):
     """External client sending forged loopback header behind trusted proxy must be rejected (403)."""
-    res = test_client.get(
-        "/webdav/applications",
+    res = internal_probe.get(
+        "/probe",
         headers={"X-Forwarded-For": "127.0.0.1, 203.0.113.50"},
         environ_overrides={"REMOTE_ADDR": "10.0.0.1"},
     )
@@ -96,10 +119,10 @@ def test_internal_only_external_client_with_forged_loopback_header_blocked(test_
     assert res.get_json()["error"] == "Access denied"
 
 
-def test_internal_only_trusted_proxy_private_docker_subnet_allowed(test_client):
+def test_internal_only_trusted_proxy_private_docker_subnet_allowed(internal_probe):
     """Trusted proxy forwarding internal container IP (RFC 1918 172.18.0.5) must be authorized."""
-    res = test_client.get(
-        "/webdav/applications",
+    res = internal_probe.get(
+        "/probe",
         headers={"X-Forwarded-For": "172.18.0.5"},
         environ_overrides={"REMOTE_ADDR": "10.0.0.1"},
     )
@@ -107,14 +130,41 @@ def test_internal_only_trusted_proxy_private_docker_subnet_allowed(test_client):
     assert res.get_json()["status"] == "ok"
 
 
-def test_internal_only_internal_api_key_bypass(test_client, internal_headers):
+def test_internal_only_internal_api_key_bypass(internal_probe, internal_headers):
     """Requests originating from any IP with valid X-Internal-Token header must be authorized."""
+    res = internal_probe.get(
+        "/probe",
+        headers=internal_headers,
+        environ_overrides={"REMOTE_ADDR": "198.51.100.99"},
+    )
+    assert res.status_code == 200
+
+
+def test_webdav_management_not_reachable_through_private_peer(test_client):
+    """The web container's private address must not unlock WebDAV management."""
+    res = test_client.get(
+        "/webdav/applications",
+        headers={"X-Forwarded-For": "172.18.0.5"},
+        environ_overrides={"REMOTE_ADDR": "172.18.0.3"},
+    )
+    assert res.status_code == 401
+
+
+def test_webdav_management_ignores_internal_token(test_client, internal_headers):
+    """X-Internal-Token is not an admin sign-in."""
     res = test_client.get(
         "/webdav/applications",
         headers=internal_headers,
         environ_overrides={"REMOTE_ADDR": "198.51.100.99"},
     )
+    assert res.status_code == 401
+
+
+def test_webdav_management_allows_admin(test_client, admin_headers):
+    """An admin JWT is what opens WebDAV management."""
+    res = test_client.get("/webdav/applications", headers=admin_headers)
     assert res.status_code == 200
+    assert res.get_json()["status"] == "ok"
 
 
 # ==============================================================================
@@ -209,7 +259,10 @@ def test_jwt_none_algorithm_attack_rejected(test_client):
 def test_input_sanitization_sqli_in_email(test_client):
     """SQL injection / control characters in email must be rejected by validate_email with 400."""
     sqli_email = "' OR 1=1; DROP TABLE users;--"
-    res = test_client.post("/register", json={"email": sqli_email, "password": "securePassword123"})
+    res = test_client.post(
+        "/register",
+        json={"email": sqli_email, "password": "securePassword123", "invite_code": "test-family-invite"},
+    )
     assert res.status_code == 400
     assert "email" in res.get_json()["error"].lower()
 

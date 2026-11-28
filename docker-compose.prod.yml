@@ -22,12 +22,27 @@ x-server-env: &server-env
   VIP_INFO_CACHE_TTL_SECONDS: ${VIP_INFO_CACHE_TTL_SECONDS:-604800}
   DEFAULT_PAGE_SIZE: ${DEFAULT_PAGE_SIZE:-25}
   WEBDAV_GENERATION_INTERVAL_HOURS: ${WEBDAV_GENERATION_INTERVAL_HOURS:-24}
+  # At least 32 characters; a shorter value is ignored and the server falls
+  # back to a secret stored inside its container (sign-ins end on recreate)
   JWT_SECRET_KEY: ${JWT_SECRET_KEY}
   JWT_EXPIRATION_HOURS: ${JWT_EXPIRATION_HOURS:-24}
   ADMIN_EMAIL: ${ADMIN_EMAIL}
   ADMIN_PASSWORD: ${ADMIN_PASSWORD}
   PASSWORD_RESET_TOKEN_EXPIRATION_HOURS: ${PASSWORD_RESET_TOKEN_EXPIRATION_HOURS:-1}
   FAMILY_INVITE_CODE: ${FAMILY_INVITE_CODE}
+  # Public site address: password reset links and the API's CORS origin
+  FRONTEND_URL: ${FRONTEND_URL:-}
+  # The sign-in cookie is only sent over HTTPS (the site sits behind Caddy or the tunnel)
+  COOKIE_SECURE: ${COOKIE_SECURE:-true}
+  # Password reset e-mail (optional; without SMTP the reset link is only logged)
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+  SMTP_USE_SSL: ${SMTP_USE_SSL:-false}
+  SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+  SMTP_FROM_NAME: ${SMTP_FROM_NAME:-Tordroid Plus}
   # Small servers: 1 gunicorn worker is plenty for a family
   GUNICORN_WORKERS: ${GUNICORN_WORKERS:-1}
 

@@ -153,6 +153,7 @@ def flask_app(memory_supabase, memory_redis, memory_cache, mock_pikpak, mock_web
     from app.core.config import AppConfig
 
     AppConfig.INTERNAL_API_KEY = "test-internal-token-secret"
+    AppConfig.FAMILY_INVITE_CODE = "test-family-invite"
     AppConfig.TRUSTED_PROXIES = "10.0.0.1,192.168.1.1"
     AppConfig.JWT_SECRET_KEY = "test_jwt_secret_key_fixed_length_32_bytes_min"
     AppConfig.SUPABASE_URL = "https://mock.supabase.co"

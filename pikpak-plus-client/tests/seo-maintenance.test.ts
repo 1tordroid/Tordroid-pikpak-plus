@@ -275,7 +275,7 @@ async function runAll() {
   );
 
   await runTest(
-    "Banner: Provides accessible role='status' and FAQ/Telegram links",
+    "Banner: Provides accessible role='status', the FAQ link and an optional status link",
     () => {
       assert.match(
         maintenanceBannerSource,
@@ -289,8 +289,8 @@ async function runAll() {
       );
       assert.match(
         maintenanceBannerSource,
-        /config\.telegramUrl/,
-        "MaintenanceBanner must link to Telegram updates",
+        /config\.telegramUrl\s*&&/,
+        "MaintenanceBanner must show the status link only when one is configured",
       );
       assert.doesNotMatch(
         maintenanceBannerSource,

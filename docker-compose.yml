@@ -76,7 +76,7 @@ services:
       - SMTP_USE_TLS=${SMTP_USE_TLS:-true}
       - SMTP_USE_SSL=${SMTP_USE_SSL:-false}
       - SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL:-}
-      - SMTP_FROM_NAME=${SMTP_FROM_NAME:-PikPak Plus}
+      - SMTP_FROM_NAME=${SMTP_FROM_NAME:-Tordroid Plus}
       - FRONTEND_URL=${FRONTEND_URL:-}
       - FAMILY_INVITE_CODE=${FAMILY_INVITE_CODE:-}
 
@@ -124,7 +124,7 @@ services:
       - SMTP_USE_TLS=${SMTP_USE_TLS:-true}
       - SMTP_USE_SSL=${SMTP_USE_SSL:-false}
       - SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL:-}
-      - SMTP_FROM_NAME=${SMTP_FROM_NAME:-PikPak Plus}
+      - SMTP_FROM_NAME=${SMTP_FROM_NAME:-Tordroid Plus}
       - FRONTEND_URL=${FRONTEND_URL:-}
       - FAMILY_INVITE_CODE=${FAMILY_INVITE_CODE:-}
 
@@ -165,7 +165,7 @@ services:
       - SMTP_USE_TLS=${SMTP_USE_TLS:-true}
       - SMTP_USE_SSL=${SMTP_USE_SSL:-false}
       - SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL:-}
-      - SMTP_FROM_NAME=${SMTP_FROM_NAME:-PikPak Plus}
+      - SMTP_FROM_NAME=${SMTP_FROM_NAME:-Tordroid Plus}
       - FRONTEND_URL=${FRONTEND_URL:-}
       - FAMILY_INVITE_CODE=${FAMILY_INVITE_CODE:-}
 

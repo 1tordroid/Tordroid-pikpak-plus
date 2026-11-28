@@ -9,10 +9,10 @@ import { AuthGuard } from "@/components/auth/auth-guard";
 
 export const metadata: Metadata = {
   title: {
-    template: "%s | PikPak Plus",
-    default: "Dashboard | PikPak Plus",
+    template: "%s | Tordroid Plus",
+    default: "Dashboard | Tordroid Plus",
   },
-  description: "PikPak Plus Application Workspace",
+  description: "Tordroid Plus family workspace",
 };
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {

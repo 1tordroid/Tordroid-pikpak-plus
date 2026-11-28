@@ -83,22 +83,26 @@ export default function MaintenancePage() {
           <HelpCircle className="h-4 w-4 text-primary" />
           <span>Knowledge Base & FAQ</span>
         </Link>
-        <span className="text-border">•</span>
-        <a
-          href={config.telegramUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 hover:text-foreground transition-colors font-medium"
-        >
-          <Send className="h-4 w-4 text-sky-500" />
-          <span>Telegram Announcements</span>
-        </a>
+        {config.telegramUrl && (
+          <>
+            <span className="text-border">•</span>
+            <a
+              href={config.telegramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 hover:text-foreground transition-colors font-medium"
+            >
+              <Send className="h-4 w-4 text-sky-500" />
+              <span>Telegram Announcements</span>
+            </a>
+          </>
+        )}
       </div>
 
       <div className="mt-12 inline-flex items-center gap-2 text-xs text-muted-foreground/60 border border-border/40 rounded-full px-3 py-1 bg-muted/30">
         <ShieldCheck className="h-3.5 w-3.5 text-emerald-500/70" />
         <span>
-          SEO Protected • Canonical Homepage Online • 503 Service Standby
+          Homepage online • Server on standby
         </span>
       </div>
     </div>

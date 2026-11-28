@@ -9,9 +9,9 @@ import type { Metadata } from "next";
  * snippet, or indexed keywords with temporary maintenance copy.
  */
 export const metadata: Metadata = {
-  title: "System Maintenance - PikPak Plus",
+  title: "Maintenance",
   description:
-    "PikPak Plus is currently undergoing scheduled system maintenance. Please check back soon or visit our knowledge base.",
+    "Tordroid Plus is undergoing maintenance. Please check back soon or read the FAQ.",
   robots: {
     index: false,
     follow: false,
