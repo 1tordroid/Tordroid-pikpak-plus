@@ -236,17 +236,26 @@ def get_tasks():
 
 
 @bp.route("/task/<int:task_id>", methods=["GET"])
+@require_auth
 def get_task_by_id(task_id: int):
-    """Get a specific task by ID for preview"""
+    """Get one of the signed-in user's tasks by ID (admins can read any).
+
+    A task record holds the magnet link and the owner's e-mail, so it is not
+    public; another user's task answers 404 like a missing one.
+    """
     try:
+        user_data = get_current_user() or {}
+        user_email = (user_data.get("email") or "").strip().lower()
+
         supabase_service = get_supabase_service()
         task = supabase_service.get_task_by_id(task_id)
-        if not task:
+        owner = ((task or {}).get("user_email") or "").strip().lower()
+        if not task or (not user_data.get("is_admin") and owner != user_email):
             return jsonify({"error": "Task not found"}), 404
         return jsonify(task)
     except Exception as e:  # noqa: BLE001
         logger.error(f"Failed to fetch task {task_id}: {e}")
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Failed to fetch task"}), 500
 
 
 @bp.route("/tasks/bulk", methods=["DELETE"])

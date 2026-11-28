@@ -134,10 +134,12 @@ class SupabaseService:
             .select("*") \
             .eq("id", task_id) \
             .eq("action", "add") \
-            .single() \
+            .limit(1) \
             .execute()
 
-        return response.data
+        # .limit(1) rather than .single(): a missing id means "no task", not an error
+        rows = response.data or []
+        return rows[0] if rows else None
 
     def get_action_by_id(self, action_id: int):
         """Get a specific action (any type) by ID"""
@@ -147,10 +149,11 @@ class SupabaseService:
         response = self.client.table("public_actions") \
             .select("*") \
             .eq("id", action_id) \
-            .single() \
+            .limit(1) \
             .execute()
 
-        return response.data
+        rows = response.data or []
+        return rows[0] if rows else None
 
     def get_existing_share_by_file_id(self, file_id: str):
         """
