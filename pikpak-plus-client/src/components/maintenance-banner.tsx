@@ -19,9 +19,9 @@ export interface MaintenanceBannerProps {
  *
  * In accordance with Google Search Central guidelines for long-term site maintenance
  * when the server is down, this banner alerts visitors without impacting search indexing:
- * - Homepage continues returning HTTP 200 OK with full canonical metadata.
+ * - Homepage continues returning HTTP 200 OK.
  * - Visible informative announcement clarifies that backend services are in maintenance.
- * - Visitors can still browse documentation, FAQ, and join Telegram for live status updates.
+ * - Visitors can still read the FAQ (and a status channel, when one is configured).
  */
 export function MaintenanceBanner({
   title,
@@ -78,21 +78,23 @@ export function MaintenanceBanner({
               </Button>
             </Link>
 
-            <Button
-              variant="ghost"
-              size="sm"
-              asChild
-              className="w-full sm:w-auto text-xs sm:text-sm font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 hover:text-amber-800 dark:hover:text-amber-200 transition-colors gap-1.5"
-            >
-              <a
-                href={config.telegramUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+            {config.telegramUrl && (
+              <Button
+                variant="ghost"
+                size="sm"
+                asChild
+                className="w-full sm:w-auto text-xs sm:text-sm font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 hover:text-amber-800 dark:hover:text-amber-200 transition-colors gap-1.5"
               >
-                <span>Telegram Updates</span>
-                <ExternalLink className="h-3.5 w-3.5 opacity-70" />
-              </a>
-            </Button>
+                <a
+                  href={config.telegramUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>Telegram Updates</span>
+                  <ExternalLink className="h-3.5 w-3.5 opacity-70" />
+                </a>
+              </Button>
+            )}
           </div>
         </div>
       </div>

@@ -15,15 +15,14 @@ export interface MaintenanceConfig {
   title: string;
   /** Informative description of the maintenance activity */
   message: string;
-  /** Official Telegram community updates URL */
-  telegramUrl: string;
+  /** Optional status/updates channel; no link is shown when unset */
+  telegramUrl?: string;
 }
 
 export function getMaintenanceConfig(): MaintenanceConfig {
   return {
     title: "System Maintenance in Progress",
     message:
-      "Our backend services are temporarily undergoing maintenance. Cloud downloads and account authentication are temporarily paused. Our public knowledge base, FAQ, and documentation remain available.",
-    telegramUrl: "https://t.me/pikpak_plus",
+      "Our backend services are temporarily undergoing maintenance. Cloud downloads and account authentication are temporarily paused. The FAQ remains available.",
   };
 }

@@ -166,7 +166,7 @@ class AppConfig:
         or os.getenv("SMTP_USER")
         or "noreply@pikpakplus.com"
     )
-    SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "PikPak Plus")
+    SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "Tordroid Plus")
     FRONTEND_URL = (
         os.getenv("FRONTEND_URL") or os.getenv("APP_URL") or "http://localhost:3000"
     )

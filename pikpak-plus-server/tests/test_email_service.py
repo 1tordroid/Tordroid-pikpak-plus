@@ -45,7 +45,7 @@ def test_email_service_smtp_tls_success():
         smtp_use_tls=True,
         smtp_use_ssl=False,
         from_email="noreply@example.com",
-        from_name="PikPak Plus",
+        from_name="Tordroid Plus",
         frontend_url="http://localhost:3000",
     )
     assert service.is_configured is True
@@ -67,7 +67,7 @@ def test_email_service_smtp_tls_success():
 
         # Inspect message sent
         sent_msg = mock_server.send_message.call_args[0][0]
-        assert sent_msg["Subject"] == "Reset Your PikPak Plus Password"
+        assert sent_msg["Subject"] == "Reset Your Tordroid Plus Password"
         assert sent_msg["To"] == "recipient@example.com"
         payloads = [
             part.get_payload(decode=True).decode("utf-8")

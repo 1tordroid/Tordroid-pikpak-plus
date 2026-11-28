@@ -3,9 +3,9 @@ import { getServerApiUrl } from "@/lib/api-utils";
 import { StatisticsClient, StatisticsResponse } from "./statistics-client";
 
 export const metadata: Metadata = {
-  title: "Statistics Dashboard - PikPak Plus",
+  title: "Statistics",
   description:
-    "Live system usage metrics, task processing analytics, and storage utilization trends on PikPak Plus.",
+    "Usage, downloads and storage trends for the Tordroid Plus family account.",
 };
 
 // Leverage Incremental Static Regeneration (ISR) with 60s revalidation window

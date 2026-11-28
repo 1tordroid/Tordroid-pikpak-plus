@@ -81,7 +81,7 @@ class EmailService:
             logger.info("Reset token (dev only): %s", reset_token)
             return False
 
-        subject = "Reset Your PikPak Plus Password"
+        subject = "Reset Your Tordroid Plus Password"
         text_body = self._build_plain_text_body(reset_link, expiry_hours)
         html_body = self._build_html_body(reset_link, expiry_hours)
 
@@ -126,14 +126,14 @@ class EmailService:
     def _build_plain_text_body(self, reset_link: str, expiry_hours: int) -> str:
         return (
             "Hello,\n\n"
-            "We received a request to reset the password for your PikPak Plus account.\n"
+            "We received a request to reset the password for your Tordroid Plus account.\n"
             f"You can reset your password by opening the following link in your browser:\n\n"
             f"{reset_link}\n\n"
             f"This link will expire in {expiry_hours} hour(s).\n\n"
             "If you did not request this password reset, please ignore this email "
             "and your account will remain secure.\n\n"
             "Regards,\n"
-            "The PikPak Plus Team\n"
+            "Tordroid Plus\n"
         )
 
     def _build_html_body(self, reset_link: str, expiry_hours: int) -> str:
@@ -150,7 +150,7 @@ class EmailService:
         <table width="100%" max-width="520" border="0" cellspacing="0" cellpadding="0" style="max-width: 520px; background-color: #131b2e; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; padding: 32px; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);">
           <tr>
             <td align="center" style="padding-bottom: 24px;">
-              <h2 style="margin: 0; color: #38bdf8; font-size: 24px; font-weight: 700; letter-spacing: -0.5px;">PikPak Plus</h2>
+              <h2 style="margin: 0; color: #38bdf8; font-size: 24px; font-weight: 700; letter-spacing: -0.5px;">Tordroid Plus</h2>
             </td>
           </tr>
           <tr>
@@ -179,7 +179,7 @@ class EmailService:
           <tr>
             <td style="border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 16px; font-size: 12px; color: #475569; text-align: center;">
               If you didn't request a password reset, you can safely ignore this email.<br>
-              &copy; PikPak Plus
+              Tordroid Plus &middot; &copy; PikPak Plus
             </td>
           </tr>
         </table>

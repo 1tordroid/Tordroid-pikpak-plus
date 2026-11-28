@@ -36,22 +36,17 @@ import {
  * structured data are published. The homepage still answers 200 OK with a
  * maintenance banner while the backend is down.
  */
+const description =
+  "Tordroid Plus is a private family portal for streaming and downloading from the shared PikPak storage over WebDAV.";
+
 export const metadata: Metadata = {
-  title: "PikPak Plus - Unofficial PikPak Cloud Manager & WebDAV Bridge",
-  description:
-    "Share your PikPak [Premium] with your friends and family! Manage cloud downloads, create deduplicated share links, and auto-generate WebDAV clients.",
+  title: { absolute: "Tordroid Plus" },
+  description,
   openGraph: {
-    title: "PikPak Plus - Unofficial Implementation of PikPak",
-    description:
-      "Share your PikPak [Premium] with your friends and family! Manage cloud downloads, create deduplicated share links, and auto-generate WebDAV clients.",
-    siteName: "PikPak Plus",
+    title: "Tordroid Plus",
+    description,
+    siteName: "Tordroid Plus",
     type: "website",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "PikPak Plus - Unofficial PikPak Cloud Manager & WebDAV Bridge",
-    description:
-      "Share your PikPak [Premium] with your friends and family! Manage cloud downloads, create deduplicated share links, and auto-generate WebDAV clients.",
   },
 };
 
@@ -71,22 +66,22 @@ export default async function Home() {
         {/* Maintenance Banner: shown while the backend is down; the page stays 200 OK */}
         {isMaintenanceMode && <MaintenanceBanner />}
 
-        {/* Hero Section directly matching README */}
+        {/* Hero */}
         <section className="text-center max-w-3xl mx-auto flex flex-col items-center">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 mb-5 rounded-full border border-primary/25 bg-primary/10 text-primary text-xs sm:text-sm font-medium shadow-xs">
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-            <span>Unofficial Implementation of PikPak</span>
+            <span>Private family portal</span>
           </div>
 
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-balance bg-linear-to-b from-foreground via-foreground to-foreground/80 bg-clip-text">
-            Share your PikPak [Premium] with your friends and family!
+            The family&apos;s shared PikPak, in one place
           </h1>
 
           <p className="mt-4 text-base sm:text-lg text-muted-foreground leading-relaxed text-balance">
-            PikPak Plus enhances the PikPak cloud storage experience by enabling
-            easy sharing of your PikPak Premium account. Built with modern web
-            technologies, it provides a seamless interface for managing
-            downloads, creating share links, and generating WebDAV clients.
+            Tordroid Plus is our private portal for the shared PikPak Premium
+            storage. Sign in to add downloads, watch finished videos in the
+            browser or VLC, make share links and get a read-only WebDAV login
+            for your apps.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -162,15 +157,14 @@ export default async function Home() {
           </div>
         </section>
 
-        {/* Key Features from README */}
+        {/* What family members can do */}
         <section className="w-full mt-14 md:mt-20">
           <div className="text-center mb-8">
             <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
-              Key Features
+              What you can do
             </h2>
             <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-              Everything provided by the platform as described in our
-              documentation.
+              Everything family members can do after signing in.
             </p>
           </div>
 
@@ -181,13 +175,13 @@ export default async function Home() {
                   <ShieldCheck className="h-5 w-5" />
                 </div>
                 <CardTitle className="text-base font-semibold">
-                  Secure Authentication
+                  Family Sign-in
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <CardDescription className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
-                  Uses Supabase for user authentication without storing PikPak
-                  passwords.
+                  Invite-only accounts. The PikPak password stays on the server
+                  and is never shown to family members.
                 </CardDescription>
               </CardContent>
             </Card>
@@ -198,13 +192,13 @@ export default async function Home() {
                   <Download className="h-5 w-5" />
                 </div>
                 <CardTitle className="text-base font-semibold">
-                  Task Management
+                  Downloads
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <CardDescription className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
-                  Create and monitor download tasks from magnet links with
-                  real-time status updates.
+                  Add magnet and eD2k links to the shared account and follow
+                  their progress.
                 </CardDescription>
               </CardContent>
             </Card>
@@ -215,13 +209,13 @@ export default async function Home() {
                   <Share2 className="h-5 w-5" />
                 </div>
                 <CardTitle className="text-base font-semibold">
-                  Smart Share Links
+                  Watch &amp; Share
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <CardDescription className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
-                  Global share deduplication ensures one link per file, reused
-                  by all users.
+                  Play finished videos in the browser or VLC, and make one share
+                  link per file for the whole family.
                 </CardDescription>
               </CardContent>
             </Card>
@@ -232,13 +226,13 @@ export default async function Home() {
                   <FolderSync className="h-5 w-5" />
                 </div>
                 <CardTitle className="text-base font-semibold">
-                  WebDAV Support
+                  Read-only WebDAV
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <CardDescription className="text-xs sm:text-sm leading-relaxed text-muted-foreground">
-                  Auto-generate WebDAV clients for easy access from any
-                  WebDAV-compatible application.
+                  Fresh WebDAV logins for VLC, Infuse, Solid Explorer and other
+                  apps. Nothing can be deleted by accident.
                 </CardDescription>
               </CardContent>
             </Card>
@@ -279,11 +273,11 @@ export default async function Home() {
           </div>
         </section>
 
-        {/* Quick Links / Community Bar */}
+        {/* Quick links */}
         <section className="w-full mt-12 pt-8 border-t border-border/50 flex flex-wrap items-center justify-between gap-4 text-xs sm:text-sm text-muted-foreground">
           <p>
-            An educational open-source project. For actual cloud file storage,
-            please use the official PikPak service.
+            Tordroid Plus is private and for family only. Built on the
+            open-source PikPak Plus project (GPL-3.0).
           </p>
           <div className="flex items-center gap-4">
             <a
@@ -293,22 +287,6 @@ export default async function Home() {
               className="hover:text-primary transition-colors inline-flex items-center gap-1 font-medium"
             >
               Search Torrents <ExternalLink className="h-3 w-3" />
-            </a>
-            <a
-              href="https://github.com/bharathganji/pikpak-plus"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-primary transition-colors inline-flex items-center gap-1 font-medium"
-            >
-              GitHub <ExternalLink className="h-3 w-3" />
-            </a>
-            <a
-              href="https://t.me/pikpak_plus"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-primary transition-colors inline-flex items-center gap-1 font-medium"
-            >
-              Telegram <ExternalLink className="h-3 w-3" />
             </a>
             <Link
               href="/faq"
