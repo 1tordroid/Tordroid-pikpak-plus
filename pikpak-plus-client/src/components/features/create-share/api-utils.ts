@@ -1,5 +1,6 @@
 import axios from "axios";
 import { getApiUrl, getAuthHeaders } from "@/lib/api-utils";
+import { apiErrorText } from "@/lib/api-error-text";
 import type { ConfigResponse } from "@/types";
 
 export const fetchConfig = async (): Promise<ConfigResponse> => {
@@ -49,8 +50,8 @@ export const fetchGlobalTasks = async (page: number, pageSize: number) => {
     if (axios.isAxiosError(error)) {
       if (error.code === "ERR_NETWORK" || error.message === "Network Error") {
         msg = "Cannot connect to server. Please ensure the backend is running.";
-      } else if (error.response?.data?.error) {
-        msg = String(error.response.data.error);
+      } else if (error.response) {
+        msg = apiErrorText(error.response.status, error.response.data, msg);
       } else if (error.message) {
         msg = error.message;
       }
@@ -83,8 +84,14 @@ export const addMagnetLink = async (url: string) => {
       if (error.code === "ERR_NETWORK" || error.message === "Network Error") {
         errMsg =
           "Cannot connect to server. Please ensure the backend is running.";
-      } else if (error.response?.data?.error) {
-        errMsg = String(error.response.data.error);
+      } else if (error.response) {
+        // 400 bad link or size limit, 401/403 sign-in or blocked account,
+        // 507 PikPak storage full, 5xx PikPak errors
+        errMsg = apiErrorText(
+          error.response.status,
+          error.response.data,
+          error.message || errMsg,
+        );
       } else if (error.message) {
         errMsg = error.message;
       }
