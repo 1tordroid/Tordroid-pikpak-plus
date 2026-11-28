@@ -165,6 +165,29 @@ def get_current_user():
     return user_data
 
 
+def _authentication_required():
+    """401 response; also clears session cookies that no longer verify.
+
+    The web app's edge proxy only checks that the access_token cookie exists
+    when it sends signed-in visitors from /login to /dashboard. A cookie that
+    has expired or was signed with an old JWT secret would otherwise keep the
+    browser bouncing between the two pages.
+    """
+    from app.core.config import AppConfig
+
+    response = jsonify(
+        {
+            "error": "Authentication required",
+            "message": "Please log in to access this resource",
+        }
+    )
+    for name in ("access_token", "token"):
+        value = request.cookies.get(name)
+        if value and not verify_access_token(value, AppConfig.JWT_SECRET_KEY):
+            response.delete_cookie(name, path="/")
+    return response, 401
+
+
 def require_auth(f):
     """Decorator to require authentication for an endpoint
 
@@ -180,12 +203,7 @@ def require_auth(f):
         user = get_current_user()
 
         if not user:
-            return jsonify(
-                {
-                    "error": "Authentication required",
-                    "message": "Please log in to access this resource",
-                }
-            ), 401
+            return _authentication_required()
 
         return f(*args, **kwargs)
 
@@ -206,12 +224,7 @@ def require_admin(f):
         user = get_current_user()
 
         if not user:
-            return jsonify(
-                {
-                    "error": "Authentication required",
-                    "message": "Please log in to access this resource",
-                }
-            ), 401
+            return _authentication_required()
 
         if not user.get("is_admin", False):
             return jsonify(
