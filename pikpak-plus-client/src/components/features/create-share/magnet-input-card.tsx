@@ -37,6 +37,9 @@ export function MagnetInputCard({
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  // The result box is red for any failure, not only for texts that happen
+  // to contain "failed" or "exceeds"
+  const [isError, setIsError] = useState(false);
   const [validationError, setValidationError] = useState("");
   const [fileInfo, setFileInfo] = useState<any>(null);
   const [detectedLinkType, setDetectedLinkType] = useState<
@@ -55,6 +58,7 @@ export function MagnetInputCard({
     }
     setLoading(true);
     setMessage("");
+    setIsError(false);
     setValidationError("");
     setFileInfo(null);
     try {
@@ -69,12 +73,14 @@ export function MagnetInputCard({
         setFileInfo(fileInfoData);
       }
 
+      setIsError(false);
       setMessage(result.message || "Link added successfully!");
       onAddSuccess({ ...taskData, url: url.trim() }, fileInfoData); // Pass the URL with task data
       setUrl("");
       setDetectedLinkType(undefined);
     } catch (error: any) {
-      setMessage(error.message);
+      setIsError(true);
+      setMessage(error.message || "Failed to add the link. Please try again.");
 
       // Store file info from error response if available
       if (error.response?.data?.file_info) {
@@ -202,18 +208,15 @@ export function MagnetInputCard({
         )}
         {message && (
           <div
+            role={isError ? "alert" : "status"}
             className={`space-y-3 rounded-lg border p-4 transition-all ${
-              message.includes("Failed") ||
-              message.includes("failed") ||
-              message.includes("exceeds")
+              isError
                 ? "border-destructive/30 bg-destructive/5 text-destructive"
                 : "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
             }`}
           >
             <div className="flex items-start gap-2">
-              {message.includes("Failed") ||
-              message.includes("failed") ||
-              message.includes("exceeds") ? (
+              {isError ? (
                 <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
               ) : (
                 <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />

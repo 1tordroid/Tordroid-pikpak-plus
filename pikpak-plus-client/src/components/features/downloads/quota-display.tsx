@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { QuotaResponse } from "@/types/api";
 import axios from "axios";
 import { getApiUrl } from "@/lib/api-utils";
+import { apiErrorText, retryAfterSeconds } from "@/lib/api-error-text";
 import { QuotaStorage } from "./quota-storage";
 import { QuotaTransfer } from "./quota-transfer";
 import { QuotaExtraPackages } from "./quota-extra-packages";
@@ -21,8 +22,9 @@ function getErrorMessage(err: unknown): string {
   if (axios.isAxiosError(err)) {
     if (err.code === "ERR_NETWORK" || err.message === "Network Error") {
       return "Cannot connect to server. Please ensure the backend is running.";
-    } else if (err.response?.data?.error) {
-      return String(err.response.data.error);
+    } else if (err.response) {
+      // 429: PikPak sign-in cooldown with nothing cached yet
+      return apiErrorText(err.response.status, err.response.data, err.message);
     } else if (err.message) {
       return err.message;
     }
@@ -40,6 +42,11 @@ export function QuotaDisplay() {
   } = useQuery({
     queryKey: ["quota"],
     queryFn: fetchQuota,
+    // During PikPak's sign-in cooldown (429) wait as long as the server asks
+    retryDelay: (attempt, err) =>
+      axios.isAxiosError(err) && err.response?.status === 429
+        ? retryAfterSeconds(err.response.data) * 1000
+        : Math.min(1000 * 2 ** attempt, 30000),
   });
 
   if (error) {
