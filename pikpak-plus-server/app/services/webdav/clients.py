@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.core.config import AppConfig
+from app.utils.time_utils import normalize_utc_iso, to_utc_iso
 
 from .constants import PLANET_EMOJIS, PLANET_NAMES
 
@@ -110,8 +111,8 @@ class ClientManager:
                         "username": username,
                         "password": password,
                         "serverUrl": server_url,
-                        "createdAt": created_at.isoformat() + "Z",
-                        "expiresAt": expires_at.isoformat() + "Z",
+                        "createdAt": to_utc_iso(created_at),
+                        "expiresAt": to_utc_iso(expires_at),
                         "ttlHours": self.ttl_hours,
                         "readOnly": True,  # Mark as read-only in client info
                     }
@@ -339,9 +340,15 @@ class ClientManager:
             )
             logger.debug(f"Traffic available: {traffic_available}")
 
-            return await self._resolve_client_availability(
+            result = await self._resolve_client_availability(
                 cached_result, traffic_available
             )
+            # Lists cached by older versions carry "...+00:00Z" timestamps
+            for client in result.get("clients") or []:
+                for key in ("createdAt", "expiresAt"):
+                    if key in client:
+                        client[key] = normalize_utc_iso(client[key])
+            return result
 
         except Exception as e:  # noqa: BLE001
             logger.error(f"Failed to get active clients: {e}")

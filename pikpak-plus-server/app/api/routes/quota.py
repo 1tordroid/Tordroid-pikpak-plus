@@ -10,6 +10,7 @@ from app.api.utils.async_helpers import run_async
 from app.api.utils.dependencies import get_cache_manager, get_pikpak_service
 from app.core.config import AppConfig
 from app.services.pikpak_service import RateLimitError
+from app.utils.time_utils import normalize_utc_iso, to_utc_iso
 
 logger = logging.getLogger(__name__)
 
@@ -68,18 +69,14 @@ def _calculate_next_refresh_time(cached_at_str, remaining_ttl):
 
             next_refresh_dt = cached_at + \
                 timedelta(seconds=AppConfig.QUOTA_CACHE_TTL)
-            next_refresh_utc = next_refresh_dt.isoformat()
-            if next_refresh_utc.endswith(UTC_TIMEZONE_OFFSET):
-                next_refresh_utc = next_refresh_utc.replace(
-                    UTC_TIMEZONE_OFFSET, UTC_ZULU_FORMAT)
+            next_refresh_utc = to_utc_iso(next_refresh_dt)
         except ValueError:
             pass
 
     if not next_refresh_utc:
-        next_refresh_utc = (
-            datetime.now(UTC) +
-            timedelta(seconds=remaining_ttl)
-        ).isoformat() + UTC_ZULU_FORMAT
+        next_refresh_utc = to_utc_iso(
+            datetime.now(UTC) + timedelta(seconds=remaining_ttl)
+        )
 
     return next_refresh_utc
 
@@ -91,8 +88,8 @@ def _add_refresh_info(quota_data, remaining_ttl):
 
     # Get WebDAV refresh info from Redis
     scheduler_info = _get_scheduler_status()
-    webdav_next = scheduler_info.get("next_webdav_generation")
-    next_cleanup = scheduler_info.get("next_cleanup")
+    webdav_next = normalize_utc_iso(scheduler_info.get("next_webdav_generation"))
+    next_cleanup = normalize_utc_iso(scheduler_info.get("next_cleanup"))
 
     # Fallback calculation if missing (startup scenario)
     now = datetime.now(UTC)
@@ -112,7 +109,10 @@ def _add_refresh_info(quota_data, remaining_ttl):
             minute=0, second=0, microsecond=0) + timedelta(hours=hours_until_next)
         if next_run <= now:
             next_run += timedelta(hours=interval)
-        next_cleanup = next_run.isoformat() + UTC_ZULU_FORMAT
+        next_cleanup = to_utc_iso(next_run)
+
+    if quota_data.get("cached_at"):
+        quota_data["cached_at"] = normalize_utc_iso(quota_data["cached_at"])
 
     quota_data["refresh_info"] = {
         "quota_refresh_interval_seconds": AppConfig.QUOTA_CACHE_TTL,
@@ -164,7 +164,7 @@ async def _handle_cache_miss(cache_key, cache_manager):
     quota_data_to_cache = {
         "storage": storage_quota,
         "transfer": transfer_quota,
-        "cached_at": datetime.now(UTC).isoformat()
+        "cached_at": to_utc_iso(datetime.now(UTC))
     }
 
     # Cache the result for 3 hours (without refresh_info)

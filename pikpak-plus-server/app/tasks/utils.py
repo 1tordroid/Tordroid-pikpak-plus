@@ -5,6 +5,8 @@ import logging
 from collections.abc import Callable, Coroutine
 from typing import Any
 
+from app.utils.time_utils import to_utc_iso
+
 logger = logging.getLogger(__name__)
 
 
@@ -52,15 +54,13 @@ def update_redis_status(redis_client, run_time, next_run_time, job_name):
             scheduler_info = {
                 "status": "running",
                 "worker_id": "celery-worker",
-                "started_at": run_time.isoformat()
+                "started_at": to_utc_iso(run_time)
             }
 
         # Update specific job info
         if job_name:
-            scheduler_info[f"next_{job_name}"] = next_run_time.isoformat().split(
-                '+')[0] + 'Z'
-            scheduler_info[f"last_{job_name}"] = run_time.isoformat().split(
-                '+')[0] + 'Z'
+            scheduler_info[f"next_{job_name}"] = to_utc_iso(next_run_time)
+            scheduler_info[f"last_{job_name}"] = to_utc_iso(run_time)
             logger.info(
                 f"Updated next {job_name} time in Redis: {next_run_time.isoformat()}Z "
                 f"(based on run time {run_time.isoformat()}Z)"
@@ -72,7 +72,7 @@ def update_redis_status(redis_client, run_time, next_run_time, job_name):
 
         # Always update heartbeat/status
         scheduler_info["status"] = "running"
-        scheduler_info["last_heartbeat"] = run_time.isoformat()
+        scheduler_info["last_heartbeat"] = to_utc_iso(run_time)
 
         redis_client.set("pikpak_scheduler_status",
                          json.dumps(scheduler_info), ex=3600)
