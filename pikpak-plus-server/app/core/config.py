@@ -167,9 +167,11 @@ class AppConfig:
         or "noreply@pikpakplus.com"
     )
     SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "Tordroid Plus")
+    # No trailing slash: it is joined into reset links and must equal the
+    # browser's Origin header to work as a CORS origin
     FRONTEND_URL = (
         os.getenv("FRONTEND_URL") or os.getenv("APP_URL") or "http://localhost:3000"
-    )
+    ).strip().rstrip("/")
 
     @classmethod
     def validate(cls):
