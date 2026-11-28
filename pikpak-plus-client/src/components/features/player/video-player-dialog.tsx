@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import axios from "axios";
 import copy from "copy-to-clipboard";
 import {
@@ -34,7 +41,11 @@ import {
   downloadVlcPlaylist,
   vlcAndroidIntent,
   vlcIosLink,
+  type Platform,
 } from "./vlc-links";
+
+// The platform never changes while the page is open
+const subscribeToNothing = () => () => {};
 
 interface VideoPlayerDialogProps {
   fileId: string | null;
@@ -67,6 +78,28 @@ const fetchMedia = async (id: string): Promise<MediaResponse> => {
   return res.data;
 };
 
+interface ResolvedMedia {
+  folder: MediaResponse | null;
+  file: MediaFileResponse | null;
+}
+
+// A folder (with its single video already opened, if it has only one) or a file
+const resolveMedia = async (id: string): Promise<ResolvedMedia> => {
+  const data = await fetchMedia(id);
+  if (data.type !== "folder") return { folder: null, file: data };
+  // A torrent with a single video goes straight to the player
+  if (data.videos.length === 1) {
+    const single = await fetchMedia(data.videos[0].id);
+    return { folder: data, file: single.type === "file" ? single : null };
+  }
+  return { folder: data, file: null };
+};
+
+const mediaErrorText = (err: unknown): string =>
+  (axios.isAxiosError(err) && err.response?.data?.error
+    ? String(err.response.data.error)
+    : "") || "Could not load this video. Please try again.";
+
 export function VideoPlayerDialog({
   fileId,
   title,
@@ -78,38 +111,44 @@ export function VideoPlayerDialog({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadFile = useCallback(async (id: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchMedia(id);
-      if (data.type === "folder") {
-        setFolder(data);
-        // A torrent with a single video goes straight to the player
-        if (data.videos.length === 1) {
-          const single = await fetchMedia(data.videos[0].id);
-          if (single.type === "file") setFile(single);
-        }
-      } else {
-        setFile(data);
-      }
-    } catch (err: any) {
-      setError(
-        err.response?.data?.error ||
-          "Could not load this video. Please try again.",
-      );
-    } finally {
-      setLoading(false);
-    }
+  const showResult = useCallback((result: ResolvedMedia) => {
+    if (result.folder) setFolder(result.folder);
+    if (result.file) setFile(result.file);
   }, []);
 
-  useEffect(() => {
-    if (open && fileId) {
+  // Picking a video from a folder's list
+  const loadFile = useCallback(
+    (id: string) => {
+      setLoading(true);
+      setError(null);
+      resolveMedia(id)
+        .then(showResult, (err: unknown) => setError(mediaErrorText(err)))
+        .finally(() => setLoading(false));
+    },
+    [showResult],
+  );
+
+  // Opening the dialog (or switching to another file) starts from a clean
+  // slate. The reset happens while rendering, when the request changes; the
+  // effect below only fetches.
+  const requestedId = open && fileId ? fileId : null;
+  const [shownId, setShownId] = useState<string | null>(null);
+  if (requestedId !== shownId) {
+    setShownId(requestedId);
+    if (requestedId) {
       setFolder(null);
       setFile(null);
-      loadFile(fileId);
+      setLoading(true);
+      setError(null);
     }
-  }, [open, fileId, loadFile]);
+  }
+
+  useEffect(() => {
+    if (!requestedId) return;
+    resolveMedia(requestedId)
+      .then(showResult, (err: unknown) => setError(mediaErrorText(err)))
+      .finally(() => setLoading(false));
+  }, [requestedId, showResult]);
 
   const videos =
     folder?.type === "folder" ? folder.videos : ([] as MediaVideoSummary[]);
@@ -221,9 +260,12 @@ function PlayerView({ file }: Readonly<{ file: MediaFileResponse }>) {
     [file.streams],
   );
 
-  useEffect(() => {
+  // Another file starts again at the first (best) stream
+  const [streamFileId, setStreamFileId] = useState(file.id);
+  if (streamFileId !== file.id) {
+    setStreamFileId(file.id);
     setStreamIndex(0);
-  }, [file.id]);
+  }
 
   useEffect(() => {
     const video = videoRef.current;
@@ -345,13 +387,12 @@ function OpenInVlc({
   title,
 }: Readonly<{ stream: MediaStream; title: string }>) {
   const [copied, setCopied] = useState(false);
-  const [platform, setPlatform] = useState<
-    "android" | "ios" | "desktop" | null
-  >(null);
-
-  useEffect(() => {
-    setPlatform(detectPlatform());
-  }, []);
+  // null during server rendering and hydration, the device's platform after
+  const platform = useSyncExternalStore<Platform | null>(
+    subscribeToNothing,
+    detectPlatform,
+    () => null,
+  );
 
   const copyLink = () => {
     copy(stream.url);
