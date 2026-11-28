@@ -93,8 +93,8 @@ def test_get_tasks_invalid_pagination(test_client, auth_headers):
     assert res.status_code == 400
 
 
-def test_get_task_by_id(test_client, memory_supabase):
-    """Test retrieving single task by ID."""
+def test_get_task_by_id(test_client, memory_supabase, auth_headers):
+    """Test retrieving the signed-in user's own task by ID."""
     action = memory_supabase.log_action(
         url="magnet:?xt=urn:btih:single_test",
         task_result={"id": "single_task_1", "name": "single.mp4"},
@@ -102,14 +102,43 @@ def test_get_task_by_id(test_client, memory_supabase):
     )
     task_id = action["id"]
 
-    res = test_client.get(f"/task/{task_id}")
+    res = test_client.get(f"/task/{task_id}", headers=auth_headers)
     assert res.status_code == 200
     data = res.get_json()
     assert data["id"] == task_id
 
     # Nonexistent task
-    res404 = test_client.get("/task/999999")
+    res404 = test_client.get("/task/999999", headers=auth_headers)
     assert res404.status_code == 404
+
+
+def test_get_task_by_id_requires_sign_in(test_client, memory_supabase):
+    """Task records carry the magnet link and the owner's e-mail: not public."""
+    action = memory_supabase.log_action(
+        url="magnet:?xt=urn:btih:private_test",
+        task_result={"id": "private_task_1", "name": "private.mp4"},
+        user_email="user@example.com",
+    )
+    res = test_client.get(f"/task/{action['id']}")
+    assert res.status_code == 401
+
+
+def test_get_task_by_id_hides_other_users_tasks(
+    test_client, memory_supabase, auth_headers, admin_headers
+):
+    """Another member's task looks missing; an admin can still read it."""
+    action = memory_supabase.log_action(
+        url="magnet:?xt=urn:btih:someone_elses_test",
+        task_result={"id": "other_task_1", "name": "other.mp4"},
+        user_email="someone.else@example.com",
+    )
+    res = test_client.get(f"/task/{action['id']}", headers=auth_headers)
+    assert res.status_code == 404
+    assert "someone.else" not in res.get_data(as_text=True)
+
+    res_admin = test_client.get(f"/task/{action['id']}", headers=admin_headers)
+    assert res_admin.status_code == 200
+    assert res_admin.get_json()["user_email"] == "someone.else@example.com"
 
 
 def test_delete_task_admin_only(
