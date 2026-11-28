@@ -2,6 +2,7 @@ import logging
 from datetime import UTC, datetime
 
 from app.core.config import AppConfig
+from app.utils.time_utils import to_utc_iso
 
 logger = logging.getLogger(__name__)
 
@@ -44,8 +45,7 @@ class TrafficChecker:
                 quota_info_cached = self.cache_manager.get("quota_info")
                 if quota_info_cached:
                     quota_info_cached["transfer"] = transfer_quota
-                    quota_info_cached["cached_at"] = datetime.now(
-                        UTC).isoformat()
+                    quota_info_cached["cached_at"] = to_utc_iso(datetime.now(UTC))
                     self.cache_manager.set(
                         "quota_info", quota_info_cached, ttl=AppConfig.QUOTA_CACHE_TTL)
 

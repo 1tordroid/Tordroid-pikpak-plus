@@ -15,6 +15,7 @@ from app.api.utils.dependencies import (
 )
 from app.core.auth import require_admin, require_auth
 from app.core.config import AppConfig
+from app.utils.time_utils import normalize_utc_iso, to_utc_iso
 from app.utils.validators import get_json_body, sanitize_identifier
 
 logger = logging.getLogger(__name__)
@@ -230,9 +231,9 @@ def get_active_webdav_clients():
                         "webdav_generation_interval_hours": AppConfig.WEBDAV_GENERATION_INTERVAL_HOURS,
                         "webdav_next_refresh": None,
                         "quota_refresh_interval_seconds": AppConfig.QUOTA_CACHE_TTL,
-                        "quota_next_refresh": (
+                        "quota_next_refresh": to_utc_iso(
                             datetime.now(UTC) + timedelta(seconds=remaining_quota_ttl)
-                        ).isoformat(),
+                        ),
                     },
                 }
                 logger.error(f"Returning error response: {result}")
@@ -260,9 +261,9 @@ def get_active_webdav_clients():
                     "webdav_generation_interval_hours": AppConfig.WEBDAV_GENERATION_INTERVAL_HOURS,
                     "webdav_next_refresh": None,
                     "quota_refresh_interval_seconds": AppConfig.QUOTA_CACHE_TTL,
-                    "quota_next_refresh": (
+                    "quota_next_refresh": to_utc_iso(
                         datetime.now(UTC) + timedelta(seconds=remaining_quota_ttl)
-                    ).isoformat(),
+                    ),
                 },
             }
 
@@ -279,7 +280,7 @@ def get_active_webdav_clients():
                     try:
                         scheduler_info = json.loads(scheduler_status_data)
                         simple_result["refresh_info"]["webdav_next_refresh"] = (
-                            scheduler_info.get("next_webdav_generation")
+                            normalize_utc_iso(scheduler_info.get("next_webdav_generation"))
                         )
                         logger.debug(f"Found scheduler info: {scheduler_info}")
                     except json.JSONDecodeError:
