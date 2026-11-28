@@ -35,7 +35,7 @@
 1. **Database**: create a Supabase project and run [`pikpak-plus-server/tordroid_plus_setup.sql`](pikpak-plus-server/tordroid_plus_setup.sql) in its SQL editor. Use the project's **secret** key on the server.
 2. **Server** (Ubuntu, e.g. Oracle Cloud Always Free):
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/1tordroid/pikpak-plus/main/deploy/setup-server.sh | sudo bash
+   curl -fsSL https://raw.githubusercontent.com/1tordroid/Tordroid-pikpak-plus/tordroid-plus/deploy/setup-server.sh | sudo bash
    ```
    This adds swap, installs Docker, and puts `docker-compose.yml` and a template `.env` in `/opt/tordroid-plus`.
 3. **Settings**: fill in `/opt/tordroid-plus/.env` (see [`example.env`](example.env)): PikPak login, `SUPABASE_URL`/`SUPABASE_KEY`, `ADMIN_EMAIL`/`ADMIN_PASSWORD`, `FAMILY_INVITE_CODE`, `JWT_SECRET_KEY`.
