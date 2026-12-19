@@ -142,6 +142,9 @@ class AppConfig:
     ADMIN_EMAIL = os.getenv("ADMIN_EMAIL")
     ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
 
+    # Parent folder in PikPak that holds one folder per family member
+    FAMILY_FOLDER_NAME = os.getenv("FAMILY_FOLDER_NAME", "Tordroid Plus").strip() or "Tordroid Plus"
+
     # JWT Configuration - resolved deterministically across multi-worker instances
     JWT_SECRET_KEY = _resolve_jwt_secret()
     JWT_EXPIRATION_HOURS = int(os.getenv("JWT_EXPIRATION_HOURS", "24"))

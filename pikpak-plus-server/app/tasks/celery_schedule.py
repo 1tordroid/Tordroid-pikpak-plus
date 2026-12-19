@@ -11,10 +11,11 @@ beat_schedule = {
         'schedule': crontab(minute=f'*/{AppConfig.TASK_STATUS_UPDATE_INTERVAL_MINUTES}'),
         'kwargs': {'source': 'scheduled'}
     },
-    'cleanup-job': {
-        'task': 'app.tasks.jobs.cleanup_job.scheduled_cleanup',
-        # Using timedelta to support any hour interval (24h, 48h, 72h, etc.)
-        'schedule': timedelta(hours=AppConfig.CLEANUP_INTERVAL_HOURS),
+    # No 'cleanup-job': it permanently deleted every portal download each day.
+    # Family downloads now stay in each person's folder until they delete them.
+    'invite-tidy': {
+        'task': 'app.tasks.jobs.invite_tidy_job.tidy_invite_codes',
+        'schedule': crontab(hour=3, minute=0),
     },
     'webdav-generation': {
         'task': 'app.tasks.jobs.webdav_job.scheduled_webdav_generation',

@@ -10,14 +10,12 @@ import { SystemConfig } from "@/types/api";
 import {
   getConfig,
   updateConfig,
-  triggerCleanup,
   getSchedulerStatus,
 } from "@/lib/admin-client";
 import {
   Settings as SettingsIcon,
   Loader2,
   RefreshCw,
-  Play,
   Save,
   AlertCircle,
   CheckCircle,
@@ -35,7 +33,6 @@ export function SystemSettings() {
   const queryClient = useQueryClient();
   const [formDraft, setFormDraft] = useState<Partial<SystemConfig>>({});
   const [saving, setSaving] = useState(false);
-  const [triggering, setTriggering] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -75,24 +72,6 @@ export function SystemSettings() {
       console.error(err);
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleTriggerCleanup = async () => {
-    setTriggering(true);
-    setError(null);
-    try {
-      await triggerCleanup();
-      queryClient.invalidateQueries({
-        queryKey: ["admin", "scheduler-status"],
-      });
-      setSuccess("Cleanup triggered successfully");
-      setTimeout(() => setSuccess(null), 3000);
-    } catch (err) {
-      setError("Failed to trigger cleanup");
-      console.error(err);
-    } finally {
-      setTriggering(false);
     }
   };
 
@@ -143,24 +122,7 @@ export function SystemSettings() {
           <CardTitle className="text-base sm:text-lg font-semibold">Scheduler Configuration</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-3">
-            <div className="space-y-2">
-              <label className="text-xs sm:text-sm font-medium text-foreground">
-                Cleanup Interval (hours)
-              </label>
-              <Input
-                type="number"
-                min={0}
-                value={draft.cleanup_interval_hours}
-                onChange={(e) =>
-                  setFormDraft((prev) => ({
-                    ...prev,
-                    cleanup_interval_hours: Number(e.target.value),
-                  }))
-                }
-                className="bg-background/60 focus:bg-background border-border/70 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:border-primary transition-all shadow-xs"
-              />
-            </div>
+          <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
               <label className="text-xs sm:text-sm font-medium text-foreground">
                 Task Status Update Interval (minutes)
@@ -236,19 +198,6 @@ export function SystemSettings() {
           <CardTitle className="text-base sm:text-lg font-semibold">Manual Actions</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-3">
-          <Button
-            variant="default"
-            onClick={handleTriggerCleanup}
-            disabled={triggering}
-            className="gradient-primary hover:opacity-95 shadow-md shadow-primary/20 transition-all font-medium"
-          >
-            {triggering ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Play className="mr-2 h-4 w-4" />
-            )}
-            Run Cleanup Now
-          </Button>
           <Button
             variant="outline"
             onClick={handleRefreshScheduler}

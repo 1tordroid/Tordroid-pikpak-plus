@@ -15,7 +15,7 @@ import { WebDAVLoadingState, WebDAVErrorState, WebDAVEmptyState, WebDAVTrafficWa
 import { WebDAVClientCard } from "../src/components/features/downloads/webdav-client-card";
 import { WebDAVClientsGrid } from "../src/components/features/downloads/webdav-clients-grid";
 import { ContentModeration } from "../src/app/admin/components/content-moderation";
-import { fetchConfig, fetchCleanupStatus, fetchGlobalTasks } from "../src/components/features/create-share/api-utils";
+import { fetchConfig, fetchGlobalTasks } from "../src/components/features/create-share/api-utils";
 import type { LocalTask } from "../src/components/features/my-activity/types";
 import type { WebDAVResponse, WebDAVClient } from "../src/components/features/downloads/webdav-types";
 import axios from "axios";
@@ -235,10 +235,6 @@ async function runAll() {
       assert.strictEqual(config.task_status_update_interval_minutes, 15);
       assert.strictEqual(config.next_task_status_update, null);
 
-      // fetchCleanupStatus should gracefully return null without throwing
-      const cleanup = await fetchCleanupStatus();
-      assert.strictEqual(cleanup, null);
-
       // fetchGlobalTasks should throw formatted user-friendly error
       await assert.rejects(
         async () => {
@@ -410,24 +406,18 @@ async function runAll() {
     assert.ok(caughtError?.message.includes("client-only hook"));
   });
 
-  await runTest("create-share-tab: MagnetInputCard renders input controls and cleanup timer", async () => {
+  await runTest("create-share-tab: MagnetInputCard renders input controls and the own-folder note", async () => {
     const { MagnetInputCard } = await import("../src/components/features/create-share/magnet-input-card");
     const html = renderToStaticMarkup(
       <MagnetInputCard
         onAddSuccess={() => {}}
         maxFileSizeGB={25}
         taskStatusUpdateIntervalMinutes={15}
-        cleanupStatus={{
-          next_cleanup: "2026-10-30T12:00:00Z",
-          cleanup_interval_hours: 6,
-          scheduler_running: true,
-        }}
-        timeUntilCleanup="3h 45m"
       />
     );
     assert.ok(html.includes("Magnet / Direct Download Link") || html.includes("Download Link"));
     assert.ok(html.includes("Add Download") || html.includes("Add"));
-    assert.ok(html.includes("3h 45m"));
+    assert.ok(html.includes("your own folder"));
   });
 
   await runTest("create-share-tab: GlobalActivityCard enforces client-only execution via useLocalStorage", async () => {

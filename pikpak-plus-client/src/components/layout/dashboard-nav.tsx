@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Share2, Download, History } from "lucide-react";
+import { Share2, Download, History, FolderOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const DASHBOARD_NAV_ITEMS = [
@@ -13,6 +13,14 @@ export const DASHBOARD_NAV_ITEMS = [
     icon: Share2,
     exact: true,
     description: "Submit magnets and manage active cloud tasks",
+  },
+  {
+    href: "/dashboard/files",
+    label: "My Files",
+    shortLabel: "Files",
+    icon: FolderOpen,
+    exact: false,
+    description: "Your own folder: play, download or delete your files",
   },
   {
     href: "/dashboard/downloads",
@@ -43,7 +51,7 @@ export function DashboardNav() {
       <div
         role="tablist"
         aria-label="Dashboard navigation tabs"
-        className="grid w-full grid-cols-3 max-w-2xl mx-auto p-1.5 glass-nav rounded-2xl shadow-xs gap-1"
+        className="grid w-full grid-cols-4 max-w-3xl mx-auto p-1.5 glass-nav rounded-2xl shadow-xs gap-1"
       >
         {DASHBOARD_NAV_ITEMS.map((item) => {
           const isActive = item.exact

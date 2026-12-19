@@ -19,18 +19,6 @@ export const fetchConfig = async (): Promise<ConfigResponse> => {
   }
 };
 
-export const fetchCleanupStatus = async () => {
-  try {
-    const apiUrl = getApiUrl();
-    const res = await axios.get(`${apiUrl}/cleanup/status`);
-    return res.data;
-  } catch (error: unknown) {
-    console.error("Failed to fetch cleanup status", error);
-    // Return null if cleanup status fetch fails
-    return null;
-  }
-};
-
 export const fetchGlobalTasks = async (page: number, pageSize: number) => {
   try {
     const apiUrl = getApiUrl();

@@ -1126,33 +1126,15 @@ def update_config():
 @bp.route('/cleanup/trigger', methods=['POST'])
 @require_admin
 def trigger_cleanup():
-    """Manually trigger the cleanup job
+    """Turned off: family downloads stay until their owner deletes them.
 
-    Returns immediately with trigger confirmation. The cleanup job runs
-    asynchronously in the background via Celery.
+    The upstream cleanup permanently deletes every file added through the
+    portal, which would wipe everyone's folders.
     """
-    try:
-        from app.celery_app import celery_app
-
-        # Use celery_app.send_task directly, and DO NOT wait for result
-        celery_app.send_task(
-            'app.tasks.jobs.cleanup_job.scheduled_cleanup',
-            ignore_result=True
-        )
-
-        logger.info("Manual cleanup triggered by admin")
-
-        return jsonify({
-            "status": "triggered",
-            "message": "Cleanup job started"
-        }), 200
-
-    except Exception as e:
-        logger.error(f"Trigger cleanup error: {e}")
-        return jsonify({
-            "error": "Internal server error",
-            "message": "Failed to trigger cleanup job"
-        }), 500
+    return jsonify({
+        "error": "Cleanup is off",
+        "message": "Family downloads stay until their owner deletes them."
+    }), 410
 
 
 # ========================================

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback } from "react";
 import {
   useQuery,
   useQueryClient,
@@ -8,23 +8,18 @@ import {
 } from "@tanstack/react-query";
 import { MagnetInputCard } from "./magnet-input-card";
 import { GlobalActivityCard } from "./global-activity-card";
-import { fetchConfig, fetchCleanupStatus, fetchGlobalTasks } from "./api-utils";
+import { fetchConfig, fetchGlobalTasks } from "./api-utils";
 
 export function CreateShareTab() {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
-  // Fetch config and cleanup status with TanStack Query
   const { data: configAndCleanup } = useQuery({
-    queryKey: ["app-config-cleanup"],
+    queryKey: ["app-config"],
     queryFn: async () => {
       try {
-        const [configData, cleanupData] = await Promise.all([
-          fetchConfig(),
-          fetchCleanupStatus(),
-        ]);
-        return { configData, cleanupData };
+        return { configData: await fetchConfig() };
       } catch (error) {
         console.error("Failed to fetch initial data:", error);
         return {
@@ -33,34 +28,16 @@ export function CreateShareTab() {
             task_status_update_interval_minutes: 15,
             next_task_status_update: null,
           },
-          cleanupData: null,
         };
       }
     },
   });
 
-  const cleanupStatus = configAndCleanup?.cleanupData ?? null;
   const maxFileSizeGB = configAndCleanup?.configData?.max_file_size_gb ?? null;
   const taskStatusUpdateIntervalMinutes =
     configAndCleanup?.configData?.task_status_update_interval_minutes ?? null;
   const nextTaskStatusUpdate =
     configAndCleanup?.configData?.next_task_status_update ?? null;
-
-  // Derived time until cleanup using useMemo
-  const timeUntilCleanup = useMemo(() => {
-    if (!cleanupStatus?.next_cleanup) return "";
-
-    const now = new Date();
-    const next = new Date(cleanupStatus.next_cleanup);
-    const diff = next.getTime() - now.getTime();
-
-    if (diff <= 0) {
-      return "Soon";
-    }
-    const hours = Math.floor(diff / (1000 * 60 * 60));
-    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-    return `${hours}h ${minutes}m`;
-  }, [cleanupStatus]);
 
   // Fetch global tasks with TanStack Query
   const {
@@ -107,8 +84,6 @@ export function CreateShareTab() {
         onAddSuccess={handleAddSuccess}
         maxFileSizeGB={maxFileSizeGB}
         taskStatusUpdateIntervalMinutes={taskStatusUpdateIntervalMinutes}
-        cleanupStatus={cleanupStatus}
-        timeUntilCleanup={timeUntilCleanup}
       />
       <GlobalActivityCard
         tasks={globalTasks}

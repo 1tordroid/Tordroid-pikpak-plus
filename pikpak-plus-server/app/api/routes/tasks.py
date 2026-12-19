@@ -5,6 +5,7 @@ import logging
 from flask import Blueprint, jsonify, request
 from PikPakAPI import PikpakInsufficientStorageError
 
+from app.services.family_files import ensure_user_folder
 from app.api.utils.async_helpers import run_async
 from app.api.utils.dependencies import (
     get_cache_manager,
@@ -116,39 +117,8 @@ def add_task():
                     }
                 )
 
-            # 2. Check if task exists globally (added previously by another user)
-            existing_record = supabase_service.find_existing_task_record_by_hash(
-                task_hash
-            )
-            if existing_record:
-                logger.info(
-                    f"Existing task found globally for hash {task_hash}. Linking to user {user_email}"
-                )
-                existing_data = existing_record.get("data", {})
-                existing_task = existing_data.get("task", {})
-                existing_file_info = (
-                    existing_data.get("whatslink")
-                    or existing_data.get("file_info")
-                    or {}
-                )
-
-                # Link existing task to user B so it appears in their tasks & recent activity
-                supabase_service.link_existing_task_to_user(
-                    url=url, existing_data=existing_data, user_email=user_email
-                )
-
-                # Invalidate cache so user's task list refreshes immediately
-                cache_manager = get_cache_manager()
-                if cache_manager:
-                    cache_manager.invalidate_tasks()
-
-                return jsonify(
-                    {
-                        "message": "Task added successfully",
-                        "task": existing_task,
-                        "file_info": existing_file_info,
-                    }
-                )
+            # Downloads are not shared between people any more: each goes
+            # into its owner's own folder, so another person's copy is not reused.
 
         # Check file size using WhatsLink.info API
         is_valid, error_msg, file_info = await WhatsLinkService.check_file_size_limit(
@@ -159,15 +129,16 @@ def add_task():
             logger.warning(f"File size limit exceeded for {url}: {error_msg}")
             return jsonify({"error": error_msg, "file_info": file_info}), 400
 
-        # Add to PikPak
+        # Add to PikPak, into this person's own folder
         pikpak_service = get_pikpak_service()
         try:
-            task_result = await pikpak_service.add_download(url)
+            folder_id = await ensure_user_folder(pikpak_service, supabase_service, user_email)
+            task_result = await pikpak_service.add_download(url, parent_id=folder_id)
         except PikpakInsufficientStorageError as e:
             logger.warning(f"PikPak storage is full for {url}: {e}")
             return jsonify(
                 {
-                    "error": "PikPak storage is full. Please delete older files or wait for scheduled cleanup.",
+                    "error": "PikPak storage is full. Delete some of your files in My Files, or ask Tordroid.",
                     "message": str(e),
                     "code": "STORAGE_FULL",
                 }

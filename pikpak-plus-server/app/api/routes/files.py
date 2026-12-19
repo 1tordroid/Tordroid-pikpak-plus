@@ -2,11 +2,12 @@
 
 import logging
 
-from flask import Blueprint, jsonify
+from flask import Blueprint, jsonify, request
 
 from app.api.utils.async_helpers import run_async
-from app.api.utils.dependencies import get_pikpak_service
+from app.api.utils.dependencies import get_pikpak_service, get_supabase_service
 from app.core.auth import get_current_user, require_auth
+from app.services.family_files import ensure_user_folder, file_in_folder, public_item
 from app.utils.validators import sanitize_identifier
 
 logger = logging.getLogger(__name__)
@@ -46,3 +47,78 @@ def get_file(file_id: str):
             return jsonify({"error": str(e)}), 500
 
     return run_async(_async_get_file())
+
+
+def _my_folder_context():
+    """(email, pikpak, supabase) for the signed-in person, or an error response."""
+    user_data = get_current_user()
+    if not user_data:
+        return None, (jsonify({"error": "Authentication required"}), 401)
+    pikpak_service = get_pikpak_service()
+    supabase_service = get_supabase_service()
+    if not pikpak_service or not supabase_service:
+        return None, (jsonify({"error": "Service unavailable"}), 503)
+    return (user_data["email"], pikpak_service, supabase_service), None
+
+
+@bp.route("/my-files", methods=["GET"])
+@require_auth
+def list_my_files():
+    """List the signed-in person's own folder, or a folder inside it (?folder=<id>)"""
+
+    async def _async_list():
+        ctx, err = _my_folder_context()
+        if err:
+            return err
+        email, pikpak_service, supabase_service = ctx
+        try:
+            root_id = await ensure_user_folder(pikpak_service, supabase_service, email)
+            folder = request.args.get("folder") or root_id
+            if folder != root_id:
+                ok, folder, msg = sanitize_identifier(folder, "folder")
+                if not ok or not await file_in_folder(pikpak_service, folder, root_id):
+                    return jsonify({"error": "Not found", "message": "That folder is not in your files"}), 404
+            token = request.args.get("page_token") or None
+            page = await pikpak_service.list_files(size=200, parent_id=folder, next_page_token=token)
+            items = [public_item(f) for f in page.get("files", [])]
+            return jsonify(
+                {
+                    "folder": folder,
+                    "is_root": folder == root_id,
+                    "items": items,
+                    "next_page_token": page.get("next_page_token") or None,
+                }
+            ), 200
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"Failed to list files for {email}: {e}")
+            return jsonify({"error": "Failed to load your files"}), 500
+
+    return run_async(_async_list())
+
+
+@bp.route("/my-files/<file_id>", methods=["DELETE"])
+@require_auth
+def delete_my_file(file_id: str):
+    """Move one of the person's own files or folders to the PikPak trash"""
+
+    async def _async_delete():
+        ctx, err = _my_folder_context()
+        if err:
+            return err
+        email, pikpak_service, supabase_service = ctx
+        ok, clean_id, msg = sanitize_identifier(file_id, "file_id")
+        if not ok:
+            return jsonify({"error": "Invalid identifier", "message": msg}), 400
+        try:
+            root_id = await ensure_user_folder(pikpak_service, supabase_service, email)
+            # Only things inside the person's folder; never the folder itself
+            if clean_id == root_id or not await file_in_folder(pikpak_service, clean_id, root_id):
+                return jsonify({"error": "Not found", "message": "That file is not in your files"}), 404
+            await pikpak_service.delete_to_trash([clean_id])
+            logger.info(f"{email} moved {clean_id} to trash")
+            return jsonify({"success": True}), 200
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"Failed to delete {file_id} for {email}: {e}")
+            return jsonify({"error": "Failed to delete the file"}), 500
+
+    return run_async(_async_delete())

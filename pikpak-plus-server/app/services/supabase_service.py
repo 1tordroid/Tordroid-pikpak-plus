@@ -1,6 +1,7 @@
 """Supabase Service Module"""
 import logging
 from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 from postgrest.types import CountMethod
@@ -907,6 +908,13 @@ class SupabaseService:
             .execute()
         return True
 
+    def set_user_folder_id(self, email: str, folder_id: str) -> bool:
+        """Remember the PikPak folder that holds this person's downloads."""
+        if not self.client:
+            raise RuntimeError(SUPABASE_CLIENT_NOT_INITIALIZED)
+        self.client.table("users").update({"pikpak_folder_id": folder_id}).eq("email", email).execute()
+        return True
+
     def create_invite_code(self, record: dict[str, Any]) -> dict[str, Any]:
         """Insert an invite code row."""
         if not self.client:
@@ -927,6 +935,26 @@ class SupabaseService:
             .limit(limit) \
             .execute()
         return cast(list[dict[str, Any]], response.data or [])
+
+    def delete_finished_invite_codes(self, keep_days: int) -> int:
+        """Delete codes that are revoked, used up or lapsed, once they are
+        older than keep_days. Returns how many were deleted."""
+        if not self.client:
+            raise RuntimeError(SUPABASE_CLIENT_NOT_INITIALIZED)
+        now = datetime.now(UTC)
+        cutoff = (now - timedelta(days=keep_days)).isoformat()
+        rows = cast(list[dict[str, Any]], self.client.table("invite_codes")
+                    .select("id, uses, max_uses, revoked, expires_at")
+                    .lt("created_at", cutoff).execute().data or [])
+        finished = [
+            r["id"] for r in rows
+            if r.get("revoked")
+            or r.get("uses", 0) >= r.get("max_uses", 1)
+            or (r.get("expires_at") and datetime.fromisoformat(str(r["expires_at"]).replace("Z", "+00:00")) <= now)
+        ]
+        if finished:
+            self.client.table("invite_codes").delete().in_("id", finished).execute()
+        return len(finished)
 
     def revoke_invite_code(self, code_id: int) -> bool:
         """Stop a code from being used again. Returns False if it does not exist."""

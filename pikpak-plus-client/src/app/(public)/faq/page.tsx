@@ -24,6 +24,11 @@ export default function FAQPage() {
         "Ask Tordroid for a new invite code. On the Sign In page, enter your email and password; the page then asks for the new code and adds its days to your account.",
     },
     {
+      question: "Where do my downloads go?",
+      answer:
+        "Into your own folder. Open the My Files tab to play, download or delete them. Only you see your folder there, and files stay until you delete them.",
+    },
+    {
       question: "I forgot my password.",
       answer:
         "Ask Tordroid to reset it for you from the admin page.",

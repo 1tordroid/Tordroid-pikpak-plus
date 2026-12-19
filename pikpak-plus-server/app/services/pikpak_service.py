@@ -578,12 +578,12 @@ class PikPakService:
                 )
                 await asyncio.sleep(total_delay)
 
-    async def add_download(self, url: str) -> dict:
-        """Add a download to PikPak with retry logic"""
+    async def add_download(self, url: str, parent_id: str | None = None) -> dict:
+        """Add a download to PikPak with retry logic (into parent_id if given)"""
         client = self._get_client()
 
         async def _do_add():
-            result = await client.offline_download(url)
+            result = await client.offline_download(url, parent_id=parent_id)
             logger.info(f"PikPak Task Result for {url}: {result}")
             return result
 

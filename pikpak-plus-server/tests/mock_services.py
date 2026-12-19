@@ -79,6 +79,13 @@ class MemorySupabaseService:
         self.users[email.strip().lower()]["access_expires_at"] = access_expires_at
         return True
 
+    def set_user_folder_id(self, email: str, folder_id: str) -> bool:
+        # Like a database UPDATE: no row, nothing changes
+        user = self.users.get(email.strip().lower())
+        if user:
+            user["pikpak_folder_id"] = folder_id
+        return True
+
     def create_invite_code(self, record: dict[str, Any]) -> dict[str, Any]:
         row = {"id": len(self.invite_codes) + 1, "uses": 0, "revoked": False,
                "created_at": datetime.now(UTC).isoformat(), **record}

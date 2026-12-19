@@ -141,7 +141,9 @@ export function UsersTable() {
   const accessLabel = (user: AuthUser) => {
     if (user.is_admin || !user.access_expires_at) return "No limit";
     const ends = new Date(user.access_expires_at);
-    return ends <= new Date() ? `Ended ${format(ends, "MMM d")}` : format(ends, "MMM d, yyyy");
+    if (ends <= new Date()) return `Ended ${format(ends, "MMM d")}`;
+    const soon = ends.getTime() - Date.now() < 7 * 24 * 60 * 60 * 1000;
+    return `${format(ends, "MMM d, yyyy")}${soon ? " (ends soon)" : ""}`;
   };
 
   const loadUserDetails = async (email: string) => {

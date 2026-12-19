@@ -181,7 +181,7 @@ def _make_user_headers(email: str) -> dict[str, str]:
 
 
 def test_multi_user_mediator_deduplication(test_client, memory_supabase):
-    """Test mediator behavior when User A adds a task and User B tries to add the same task."""
+    """User A and User B add the same link: each gets their own download and task record."""
     user_a_headers = _make_user_headers("user_a@example.com")
     user_b_headers = _make_user_headers("user_b@example.com")
 
@@ -196,7 +196,7 @@ def test_multi_user_mediator_deduplication(test_client, memory_supabase):
     res_b = test_client.post("/add", headers=user_b_headers, json={"url": VALID_MAGNET})
     assert res_b.status_code == 200
     data_b = res_b.get_json()
-    # User B should receive success and the linked task metadata
+    # User B gets their own download (into their own folder)
     assert data_b["message"] == "Task added successfully"
     assert "task" in data_b
     assert data_b["task"]["task"]["id"] == data_a["task"]["task"]["id"]
@@ -311,7 +311,7 @@ def test_add_task_insufficient_storage(test_client, auth_headers, monkeypatch):
 
     mock_service = tasks_module.get_pikpak_service()
 
-    async def mock_add_download(url):
+    async def mock_add_download(url, parent_id=None):
         raise PikpakInsufficientStorageError("Storage space is not enough.", code=8)
 
     monkeypatch.setattr(mock_service, "add_download", mock_add_download)

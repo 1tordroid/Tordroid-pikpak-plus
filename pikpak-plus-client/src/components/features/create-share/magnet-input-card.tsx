@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CloudDownload, AlertCircle, CheckCircle2, Clock, Info } from "lucide-react";
+import { CloudDownload, AlertCircle, CheckCircle2, Info, FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -19,20 +19,12 @@ interface MagnetInputCardProps {
   onAddSuccess: (taskInfo: any, fileInfo: any) => void;
   maxFileSizeGB: number | null;
   taskStatusUpdateIntervalMinutes: number | null;
-  cleanupStatus: {
-    next_cleanup: string | null;
-    cleanup_interval_hours: number;
-    scheduler_running: boolean;
-  } | null;
-  timeUntilCleanup: string;
 }
 
 export function MagnetInputCard({
   onAddSuccess,
   maxFileSizeGB,
   taskStatusUpdateIntervalMinutes,
-  cleanupStatus,
-  timeUntilCleanup,
 }: Readonly<MagnetInputCardProps>) {
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
@@ -261,18 +253,12 @@ export function MagnetInputCard({
             )}
           </div>
         )}
-        {cleanupStatus?.scheduler_running && (
-          <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border/40 bg-muted/40 text-xs">
-            <Clock className="h-4 w-4 text-muted-foreground shrink-0" />
-            <span className="text-muted-foreground">
-              Auto-cleanup in{" "}
-              <strong className="text-foreground">
-                {timeUntilCleanup || "..."}
-              </strong>{" "}
-              · Content removed every {cleanupStatus.cleanup_interval_hours}h
-            </span>
-          </div>
-        )}
+        <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border/40 bg-muted/40 text-xs">
+          <FolderOpen className="h-4 w-4 text-muted-foreground shrink-0" />
+          <span className="text-muted-foreground">
+            Downloads go into your own folder and stay there until you delete them in My Files.
+          </span>
+        </div>
       </CardContent>
     </Card>
   );

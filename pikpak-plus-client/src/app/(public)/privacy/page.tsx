@@ -25,7 +25,11 @@ const sections = [
   },
   {
     title: "WebDAV logins",
-    body: "The WebDAV usernames and passwords shown in the portal are read-only logins for the shared storage. They change automatically and are only shown to signed-in family members.",
+    body: "The WebDAV usernames and passwords shown in the portal are read-only logins for the shared storage. They change automatically and are only shown to signed-in family members. A WebDAV login can see the whole shared storage, including other family members' folders, but cannot change or delete anything.",
+  },
+  {
+    title: "Your folder",
+    body: "Links you add download into your own folder in the shared storage. In the portal, My Files shows only your folder, and only you can delete what is in it. Deleted files go to the storage's trash. Files stay until you delete them; there is no automatic clean-up.",
   },
   {
     title: "Removing your data",

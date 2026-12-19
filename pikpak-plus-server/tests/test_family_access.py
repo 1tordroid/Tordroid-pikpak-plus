@@ -145,3 +145,24 @@ def test_turnstile_required_when_configured(test_client, monkeypatch):
     assert test_client.post("/register", json=body).status_code == 403
     assert test_client.post("/register", json={**body, "turnstile_token": "good"}).status_code == 201
     assert seen == ["bad", "good", "good"]
+
+
+def test_tidy_removes_only_old_finished_codes():
+    from datetime import UTC, datetime, timedelta
+    from unittest.mock import MagicMock
+
+    from app.services.supabase_service import SupabaseService
+
+    now = datetime.now(UTC)
+    rows = [
+        {"id": 1, "uses": 1, "max_uses": 1, "revoked": False, "expires_at": None},  # used up
+        {"id": 2, "uses": 0, "max_uses": 1, "revoked": True, "expires_at": None},  # revoked
+        {"id": 3, "uses": 0, "max_uses": 1, "revoked": False, "expires_at": (now - timedelta(days=1)).isoformat()},  # lapsed
+        {"id": 4, "uses": 0, "max_uses": 3, "revoked": False, "expires_at": None},  # still usable
+    ]
+    client = MagicMock()
+    table = client.table.return_value
+    table.select.return_value.lt.return_value.execute.return_value.data = rows
+    removed = SupabaseService(client).delete_finished_invite_codes(30)
+    assert removed == 3
+    table.delete.return_value.in_.assert_called_once_with("id", [1, 2, 3])
