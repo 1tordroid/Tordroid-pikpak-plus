@@ -21,8 +21,8 @@ interface AuthContextType {
   user: AuthUser | null;
   loading: boolean;
   isAdmin: boolean;
-  login: (email: string, pass: string, redirectTo?: string) => Promise<void>;
-  register: (email: string, pass: string, inviteCode: string) => Promise<void>;
+  login: (email: string, pass: string, redirectTo?: string, turnstileToken?: string) => Promise<void>;
+  register: (email: string, pass: string, inviteCode: string, turnstileToken?: string) => Promise<void>;
   logout: () => Promise<void>;
   checkAuth: () => Promise<void>;
 }
@@ -107,9 +107,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user, loading, pathname, router]);
 
-  const login = async (email: string, pass: string, redirectTo?: string) => {
+  const login = async (email: string, pass: string, redirectTo?: string, turnstileToken?: string) => {
     try {
-      const res = await apiLogin(email, pass);
+      const res = await apiLogin(email, pass, turnstileToken);
       if (res.user) {
         setUser(res.user);
         const target =
@@ -127,9 +127,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const register = async (email: string, pass: string, inviteCode: string) => {
+  const register = async (email: string, pass: string, inviteCode: string, turnstileToken?: string) => {
     try {
-      const res = await apiRegister(email, pass, inviteCode);
+      const res = await apiRegister(email, pass, inviteCode, turnstileToken);
       if (res.user) {
         setUser(res.user);
         router.replace("/dashboard");

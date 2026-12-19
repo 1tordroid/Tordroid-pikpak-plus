@@ -16,6 +16,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { BrandLogo } from "@/components/brand-logo";
 import { Loader2 } from "lucide-react";
+import { Turnstile, TURNSTILE_SITE_KEY } from "@/components/turnstile";
 
 export default function RegisterPage() {
   const [email, setEmail] = useState("");
@@ -24,6 +25,8 @@ export default function RegisterPage() {
   const [inviteCode, setInviteCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const { register } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -43,7 +46,7 @@ export default function RegisterPage() {
     setLoading(true);
 
     try {
-      await register(email, password, inviteCode);
+      await register(email, password, inviteCode, turnstileToken);
       // Redirect handled by AuthProvider/Router
     } catch (err: unknown) {
       if (axios.isAxiosError(err) && err.response?.data?.message) {
@@ -51,6 +54,8 @@ export default function RegisterPage() {
       } else {
         setError("Failed to register. Please try again.");
       }
+      // Each check token works once; get a fresh one for the next try
+      setTurnstileReset((n) => n + 1);
     } finally {
       setLoading(false);
     }
@@ -134,10 +139,11 @@ export default function RegisterPage() {
                   className="td-input"
                 />
               </div>
+              <Turnstile onToken={setTurnstileToken} resetKey={turnstileReset} />
               <Button
                 className="td-btn td-btn-primary w-full"
                 type="submit"
-                disabled={loading}
+                disabled={loading || (Boolean(TURNSTILE_SITE_KEY) && !turnstileToken)}
               >
                 {loading ? (
                   <>

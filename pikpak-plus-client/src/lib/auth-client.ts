@@ -11,12 +11,14 @@ const authClient = axios.create({
 export const login = async (
   email: string,
   password: string,
+  turnstileToken = "",
 ): Promise<AuthResponse> => {
   const res = await axios.post(
     `${getApiUrl()}/login`,
     {
       email,
       password,
+      turnstile_token: turnstileToken,
     },
     {
       withCredentials: true,
@@ -29,6 +31,7 @@ export const register = async (
   email: string,
   password: string,
   inviteCode: string,
+  turnstileToken = "",
 ): Promise<AuthResponse> => {
   const res = await axios.post(
     `${getApiUrl()}/register`,
@@ -36,6 +39,7 @@ export const register = async (
       email,
       password,
       invite_code: inviteCode,
+      turnstile_token: turnstileToken,
     },
     {
       withCredentials: true,
@@ -49,10 +53,11 @@ export const redeemInvite = async (
   email: string,
   password: string,
   inviteCode: string,
+  turnstileToken = "",
 ): Promise<AuthResponse> => {
   const res = await axios.post(
     `${getApiUrl()}/redeem-invite`,
-    { email, password, invite_code: inviteCode },
+    { email, password, invite_code: inviteCode, turnstile_token: turnstileToken },
     { withCredentials: true },
   );
   return res.data;

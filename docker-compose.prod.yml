@@ -33,6 +33,7 @@ x-server-env: &server-env
   FRONTEND_URL: ${FRONTEND_URL:-}
   # The sign-in cookie is only sent over HTTPS (the site sits behind Caddy or the tunnel)
   COOKIE_SECURE: ${COOKIE_SECURE:-true}
+  TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
   # Password reset e-mail (optional; without SMTP the reset link is only logged)
   SMTP_HOST: ${SMTP_HOST:-}
   SMTP_PORT: ${SMTP_PORT:-587}

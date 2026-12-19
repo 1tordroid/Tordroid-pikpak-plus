@@ -9,6 +9,7 @@ from app.api.utils.dependencies import get_supabase_service
 from app.core.auth import create_access_token, get_current_user, require_auth
 from app.core.config import AppConfig
 from app.core.rate_limit import rate_limit
+from app.core.turnstile import require_turnstile
 from app.services.user_service import InviteCodeError, UserService
 from app.utils.validators import get_json_body, validate_email, validate_password
 
@@ -38,6 +39,7 @@ def _set_auth_cookie(response, token: str):
 
 @bp.route("/register", methods=["POST"])
 @rate_limit("register", limit=5, window_seconds=3600)
+@require_turnstile
 def register():
     """User registration endpoint
 
@@ -135,6 +137,7 @@ def register():
 
 @bp.route("/login", methods=["POST"])
 @rate_limit("login", limit=10, window_seconds=600)
+@require_turnstile
 def login():
     """User login endpoint
 
@@ -231,6 +234,7 @@ def login():
 
 @bp.route("/redeem-invite", methods=["POST"])
 @rate_limit("redeem", limit=5, window_seconds=3600)
+@require_turnstile
 def redeem_invite():
     """Add an invite code's days to an existing account.
 

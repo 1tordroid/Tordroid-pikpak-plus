@@ -50,6 +50,7 @@ jobs:
           build-args: |
             NEXT_PUBLIC_API_URL=/api
             API_URL_INTERNAL=http://server:5000
+            NEXT_PUBLIC_TURNSTILE_SITE_KEY=0x4AAAAAAG3SNhf_JGPF2t8H
           push: true
           tags: ${{ env.IMAGE_PREFIX }}-${{ matrix.component }}:${{ github.sha }}-${{ matrix.platform.arch }}
           cache-from: type=gha,scope=${{ matrix.component }}-${{ matrix.platform.arch }}

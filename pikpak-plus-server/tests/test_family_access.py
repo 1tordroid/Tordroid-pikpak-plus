@@ -127,3 +127,21 @@ def test_login_is_rate_limited_per_ip(test_client):
     assert codes[:10] == [401] * 10 and codes[10] == 429
     # Another address is not affected
     assert test_client.post("/login", json=bad, headers={"CF-Connecting-IP": "203.0.113.10"}).status_code == 401
+
+
+def test_turnstile_required_when_configured(test_client, monkeypatch):
+    import app.core.turnstile as ts
+
+    monkeypatch.setenv("TURNSTILE_SECRET_KEY", "test-secret")
+    seen = []
+    monkeypatch.setattr(ts, "verify_token", lambda token: seen.append(token) or token == "good")
+    creds = {"email": "user@example.com", "password": "userPassword123"}
+
+    res = test_client.post("/login", json=creds)
+    assert res.status_code == 403 and res.get_json()["code"] == "turnstile_failed"
+    assert test_client.post("/login", json={**creds, "turnstile_token": "bad"}).status_code == 403
+    assert test_client.post("/login", json={**creds, "turnstile_token": "good"}).status_code == 200
+    body = {"email": "n@example.com", "password": "secret123", "invite_code": "test-family-invite"}
+    assert test_client.post("/register", json=body).status_code == 403
+    assert test_client.post("/register", json={**body, "turnstile_token": "good"}).status_code == 201
+    assert seen == ["bad", "good", "good"]

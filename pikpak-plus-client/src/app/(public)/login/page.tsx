@@ -18,6 +18,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { BrandLogo } from "@/components/brand-logo";
 import { Loader2 } from "lucide-react";
 import { redeemInvite } from "@/lib/auth-client";
+import { Turnstile, TURNSTILE_SITE_KEY } from "@/components/turnstile";
 
 function LoginForm() {
   const [email, setEmail] = useState("");
@@ -27,6 +28,8 @@ function LoginForm() {
   // Shown when the server says this account's family access has ended
   const [expired, setExpired] = useState(false);
   const [inviteCode, setInviteCode] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const { login } = useAuth();
   const searchParams = useSearchParams();
 
@@ -48,9 +51,12 @@ function LoginForm() {
           : "/dashboard";
 
       if (expired) {
-        await redeemInvite(email, password, inviteCode.trim());
+        // Redeeming also signs in (it sets the session cookie)
+        await redeemInvite(email, password, inviteCode.trim(), turnstileToken);
+        window.location.assign(target);
+        return;
       }
-      await login(email, password, target);
+      await login(email, password, target, turnstileToken);
     } catch (err: unknown) {
       if (axios.isAxiosError(err) && err.response?.data?.code === "access_expired") {
         setExpired(true);
@@ -60,6 +66,8 @@ function LoginForm() {
       } else {
         setError("Failed to login. Please check your credentials.");
       }
+      // Each check token works once; get a fresh one for the next try
+      setTurnstileReset((n) => n + 1);
     } finally {
       setLoading(false);
     }
@@ -130,10 +138,11 @@ function LoginForm() {
               />
             </div>
           )}
+          <Turnstile onToken={setTurnstileToken} resetKey={turnstileReset} />
           <Button
             className="td-btn td-btn-primary w-full"
             type="submit"
-            disabled={loading}
+            disabled={loading || (Boolean(TURNSTILE_SITE_KEY) && !turnstileToken)}
           >
             {loading ? (
               <>
