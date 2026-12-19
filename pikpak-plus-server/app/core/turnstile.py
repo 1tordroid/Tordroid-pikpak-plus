@@ -33,6 +33,22 @@ def verify_token(token: str) -> bool:
         return False
 
 
+SITE_KEY = os.getenv("TURNSTILE_SITE_KEY", "0x4AAAAAAG3SNhf_JGPF2t8H").strip()
+
+# Page the Android app opens in a WebView to get a Turnstile token. The widget
+# hands the token to the app through the "TordroidApp" bridge; nothing else.
+APP_CHECK_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Check</title>
+<style>html,body{margin:0;background:transparent}#w{display:flex;justify-content:center;padding:4px}</style>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer onload="go()"></script>
+<script>
+function send(t){ if (window.TordroidApp) TordroidApp.onToken(t); }
+function go(){ turnstile.render('#w', {sitekey: '%s', theme: 'auto', size: 'flexible',
+  callback: send, 'expired-callback': function(){ send(''); }, 'error-callback': function(){ send(''); } }); }
+</script></head><body><div id="w"></div></body></html>"""
+
+
 def require_turnstile(f):
     """Reject the request unless its JSON body has a valid `turnstile_token`.
 

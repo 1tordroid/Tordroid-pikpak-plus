@@ -205,3 +205,10 @@ def test_watch_position_is_kept_per_person(test_client, flask_app):
     assert test_client.get("/progress/vid1", headers=user).get_json()["progress"] is None
     # A fresh client has no session cookie
     assert flask_app.test_client().get("/progress/vid1").status_code == 401
+
+
+def test_app_check_page_serves_the_widget(test_client):
+    res = test_client.get("/app-check")
+    assert res.status_code == 200 and "text/html" in res.content_type
+    body = res.get_data(as_text=True)
+    assert "challenges.cloudflare.com/turnstile" in body and "TordroidApp.onToken" in body

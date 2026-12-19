@@ -9,7 +9,7 @@ from app.api.utils.dependencies import get_supabase_service
 from app.core.auth import create_access_token, get_current_user, require_auth
 from app.core.config import AppConfig
 from app.core.rate_limit import rate_limit
-from app.core.turnstile import require_turnstile
+from app.core.turnstile import APP_CHECK_PAGE, SITE_KEY, require_turnstile
 from app.services.user_service import InviteCodeError, UserService
 from app.utils.validators import get_json_body, validate_email, validate_password
 
@@ -42,6 +42,17 @@ def _set_auth_cookie(response, token: str):
         max_age=AppConfig.JWT_EXPIRATION_HOURS * 3600,
     )
     return response
+
+
+@bp.route("/app-check", methods=["GET"])
+def app_check_page():
+    """Turnstile page for the Android app's WebView (served here so it keeps
+    working when the website pages are gone)"""
+    return APP_CHECK_PAGE % SITE_KEY, 200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Frame-Options": "DENY",
+    }
 
 
 @bp.route("/register", methods=["POST"])
