@@ -21,7 +21,7 @@ const sections = [
   },
   {
     title: "Who else gets data",
-    body: "Links you add are sent to PikPak, which downloads and stores the files and serves them when you watch or download. Each link is also sent to whatslink.info to look up the file's name, size and previews. The website reaches you through Cloudflare, runs on an Oracle Cloud server, and keeps its database on Supabase. We do not sell data and there are no ads or analytics tools.",
+    body: "Links you add are sent to PikPak, which downloads and stores the files and serves them when you watch or download. Each link is also sent to whatslink.info to look up the file's name, size and previews. The website reaches you through Cloudflare, runs on an Oracle Cloud server, and keeps its database on Supabase. The sign-in and sign-up pages use Cloudflare Turnstile, a check that tells people from bots; Cloudflare receives the check data from those pages. We do not sell data and there are no ads or analytics tools.",
   },
   {
     title: "WebDAV logins",
