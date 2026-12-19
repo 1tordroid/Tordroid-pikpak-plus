@@ -82,19 +82,6 @@ def test_register_requires_invite_code(test_client):
     assert res.status_code == 403
 
 
-def test_register_closed_without_invite_code_configured(test_client, monkeypatch):
-    """Tordroid Plus: with no FAMILY_INVITE_CODE set, registration is closed."""
-    from app.core.config import AppConfig
-
-    monkeypatch.setattr(AppConfig, "FAMILY_INVITE_CODE", "")
-    res = test_client.post(
-        "/register",
-        json={"email": "newuser2@example.com", "password": "securePassword123!", "invite_code": ""},
-    )
-    assert res.status_code == 403
-    assert res.get_json()["error"] == "Registration closed"
-
-
 def test_login_success(test_client):
     """Test user login with valid credentials sets secure cookie and returns payload."""
     res = test_client.post(

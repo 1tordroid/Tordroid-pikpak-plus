@@ -65,7 +65,7 @@ export default function RegisterPage() {
           <CardHeader className="td-card-head">
             <h1 className="td-title">Create Account</h1>
             <CardDescription className="td-desc">
-              Family only — you need the invite code to sign up
+              Family only. Your invite code sets how many days of access you get.
             </CardDescription>
           </CardHeader>
           <CardContent className="td-card-body">
@@ -81,6 +81,8 @@ export default function RegisterPage() {
                 </label>
                 <Input
                   id="inviteCode"
+                  placeholder="FAM-XXXX-XXXX"
+                  autoCapitalize="characters"
                   type="text"
                   autoComplete="off"
                   value={inviteCode}

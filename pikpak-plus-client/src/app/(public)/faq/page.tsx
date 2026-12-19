@@ -16,7 +16,17 @@ export default function FAQPage() {
     {
       question: "How do I join?",
       answer:
-        "Ask Tordroid for the family invite code, then open the Sign Up page and enter it together with your email and a password.",
+        "Ask Tordroid for an invite code, then open the Sign Up page and enter it with your email and a password. The code gives you a set number of days of access.",
+    },
+    {
+      question: "My access ended. What now?",
+      answer:
+        "Ask Tordroid for a new invite code. On the Sign In page, enter your email and password; the page then asks for the new code and adds its days to your account.",
+    },
+    {
+      question: "I forgot my password.",
+      answer:
+        "Ask Tordroid to reset it for you from the admin page.",
     },
     {
       question: "Where do I find my WebDAV login?",

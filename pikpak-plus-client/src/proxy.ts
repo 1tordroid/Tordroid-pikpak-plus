@@ -51,6 +51,8 @@ export async function proxy(request: NextRequest) {
     const isPublicMaintenanceSafe =
       pathname === "/" ||
       pathname === "/faq" ||
+      pathname === "/privacy" ||
+      pathname === "/terms" ||
       pathname === "/maintenance" ||
       pathname === "/robots.txt" ||
       pathname === "/sitemap.xml";

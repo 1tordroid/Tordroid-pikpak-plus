@@ -46,7 +46,10 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 
 def create_access_token(
-    user_data: dict[str, Any], secret_key: str, expiration_hours: int = 24
+    user_data: dict[str, Any],
+    secret_key: str,
+    expiration_hours: int = 24,
+    not_after: datetime | None = None,
 ) -> str:
     """Generate a JWT access token
 
@@ -58,10 +61,14 @@ def create_access_token(
     Returns:
         JWT token string
     """
+    exp = datetime.now(UTC) + timedelta(hours=expiration_hours)
+    if not_after is not None and not_after < exp:
+        # A family account's session never outlives its access end date
+        exp = not_after
     payload = {
         "email": user_data["email"],
         "is_admin": user_data.get("is_admin", False),
-        "exp": datetime.now(UTC) + timedelta(hours=expiration_hours),
+        "exp": exp,
         "iat": datetime.now(UTC),
     }
 

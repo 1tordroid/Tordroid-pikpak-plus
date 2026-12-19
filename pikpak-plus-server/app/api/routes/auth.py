@@ -1,6 +1,5 @@
 """Authentication API Routes"""
 
-import hmac
 import logging
 import os
 
@@ -9,7 +8,8 @@ from flask import Blueprint, jsonify, request
 from app.api.utils.dependencies import get_supabase_service
 from app.core.auth import create_access_token, get_current_user, require_auth
 from app.core.config import AppConfig
-from app.services.user_service import UserService
+from app.core.rate_limit import rate_limit
+from app.services.user_service import InviteCodeError, UserService
 from app.utils.validators import get_json_body, validate_email, validate_password
 
 logger = logging.getLogger(__name__)
@@ -37,6 +37,7 @@ def _set_auth_cookie(response, token: str):
 
 
 @bp.route("/register", methods=["POST"])
+@rate_limit("register", limit=5, window_seconds=3600)
 def register():
     """User registration endpoint
 
@@ -44,7 +45,7 @@ def register():
         {
             "email": "user@example.com",
             "password": "securePassword123",
-            "invite_code": "family-invite-code"
+            "invite_code": "FAM-XXXX-XXXX"
         }
     """
     try:
@@ -56,25 +57,7 @@ def register():
                 {"error": "Bad Request", "message": "Missing request body"}
             ), 400
 
-        invite_code = str(data.get("invite_code") or "").strip()
-
-        if not AppConfig.FAMILY_INVITE_CODE:
-            return jsonify(
-                {
-                    "error": "Registration closed",
-                    "message": "New sign-ups are disabled. Ask the admin for an account.",
-                }
-            ), 403
-
-        if not hmac.compare_digest(
-            invite_code.encode("utf-8"), AppConfig.FAMILY_INVITE_CODE.encode("utf-8")
-        ):
-            return jsonify(
-                {
-                    "error": "Invalid invite code",
-                    "message": "That family invite code is not correct",
-                }
-            ), 403
+        invite_code = str(data.get("invite_code") or "").strip().upper()
 
         email_raw = data.get("email")
         password = data.get("password")
@@ -116,19 +99,27 @@ def register():
         user_service = UserService(supabase_service)
 
         try:
-            user = user_service.register_user(email, password)
+            user = user_service.register_user(email, password, invite_code)
+        except InviteCodeError as e:
+            return jsonify({"error": "Invalid invite code", "message": str(e)}), 403
         except ValueError as e:
             return jsonify({"error": "Registration failed", "message": str(e)}), 400
 
-        # Generate JWT token
         token = create_access_token(
-            user, AppConfig.JWT_SECRET_KEY, AppConfig.JWT_EXPIRATION_HOURS
+            user,
+            AppConfig.JWT_SECRET_KEY,
+            AppConfig.JWT_EXPIRATION_HOURS,
+            not_after=user_service.access_ends_at(user),
         )
 
         response = jsonify(
             {
                 "message": "Registration successful",
-                "user": {"email": user["email"], "is_admin": user["is_admin"]},
+                "user": {
+                    "email": user["email"],
+                    "is_admin": user["is_admin"],
+                    "access_expires_at": user.get("access_expires_at"),
+                },
                 "token": token,
             }
         )
@@ -143,6 +134,7 @@ def register():
 
 
 @bp.route("/login", methods=["POST"])
+@rate_limit("login", limit=10, window_seconds=600)
 def login():
     """User login endpoint
 
@@ -199,9 +191,20 @@ def login():
                 }
             ), 403
 
-        # Generate JWT token
+        if user_service.access_expired(user):
+            return jsonify(
+                {
+                    "error": "Access expired",
+                    "code": "access_expired",
+                    "message": "Your family access has ended. Enter a new invite code to continue.",
+                }
+            ), 403
+
         token = create_access_token(
-            user, AppConfig.JWT_SECRET_KEY, AppConfig.JWT_EXPIRATION_HOURS
+            user,
+            AppConfig.JWT_SECRET_KEY,
+            AppConfig.JWT_EXPIRATION_HOURS,
+            not_after=user_service.access_ends_at(user),
         )
 
         response = jsonify(
@@ -211,6 +214,7 @@ def login():
                     "email": user["email"],
                     "is_admin": user["is_admin"],
                     "blocked": user["blocked"],
+                    "access_expires_at": user.get("access_expires_at"),
                 },
                 "token": token,
             }
@@ -222,6 +226,89 @@ def login():
         logger.error(f"Login error: {e}")
         return jsonify(
             {"error": "Internal server error", "message": "Failed to process login"}
+        ), 500
+
+
+@bp.route("/redeem-invite", methods=["POST"])
+@rate_limit("redeem", limit=5, window_seconds=3600)
+def redeem_invite():
+    """Add an invite code's days to an existing account.
+
+    Works without a session (an expired account cannot sign in), so it
+    checks the email and password itself.
+
+    Request body:
+        {"email": "...", "password": "...", "invite_code": "FAM-XXXX-XXXX"}
+    """
+    try:
+        data, err = get_json_body(request)
+        if err or data is None:
+            if err:
+                return err[0], err[1]
+            return jsonify({"error": "Bad Request", "message": "Missing request body"}), 400
+
+        email_raw = data.get("email")
+        password = data.get("password")
+        invite_code = str(data.get("invite_code") or "").strip().upper()
+        if not email_raw or not password or not invite_code:
+            return jsonify(
+                {
+                    "error": "Missing required fields",
+                    "message": "Email, password and invite code are required",
+                }
+            ), 400
+
+        is_valid_email, email, _ = validate_email(email_raw)
+        if not is_valid_email:
+            email = str(email_raw).strip().lower()
+
+        user_service = UserService(get_supabase_service())
+        user = user_service.authenticate_user(email, password)
+        if not user:
+            return jsonify(
+                {"error": "Authentication failed", "message": "Invalid email or password"}
+            ), 401
+        if user.get("blocked", False):
+            return jsonify(
+                {
+                    "error": "Account blocked",
+                    "message": "Your account has been blocked. Please contact support.",
+                }
+            ), 403
+
+        try:
+            new_end = user_service.redeem_for_user(user["email"], invite_code)
+        except InviteCodeError as e:
+            return jsonify({"error": "Invalid invite code", "message": str(e)}), 403
+        except ValueError as e:
+            return jsonify({"error": "Not needed", "message": str(e)}), 400
+
+        user["access_expires_at"] = new_end
+        token = create_access_token(
+            user,
+            AppConfig.JWT_SECRET_KEY,
+            AppConfig.JWT_EXPIRATION_HOURS,
+            not_after=user_service.access_ends_at(user),
+        )
+        response = jsonify(
+            {
+                "message": "Access extended",
+                "user": {
+                    "email": user["email"],
+                    "is_admin": user["is_admin"],
+                    "blocked": user["blocked"],
+                    "access_expires_at": new_end,
+                },
+                "token": token,
+            }
+        )
+        _set_auth_cookie(response, token)
+        return response, 200
+
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"Redeem invite error: {e}")
+        return jsonify(
+            {"error": "Internal server error", "message": "Failed to apply the invite code"}
         ), 500
 
 
@@ -269,6 +356,7 @@ def get_me():
                     "is_admin": user["is_admin"],
                     "blocked": user["blocked"],
                     "created_at": user["created_at"],
+                    "access_expires_at": user.get("access_expires_at"),
                 }
             }
         ), 200

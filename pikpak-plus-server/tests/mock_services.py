@@ -18,6 +18,7 @@ class MemorySupabaseService:
 
     def __init__(self):
         self.users: dict[str, dict[str, Any]] = {}
+        self.invite_codes: list[dict[str, Any]] = []
         self.actions: list[dict[str, Any]] = []
         self.shares: list[dict[str, Any]] = []
         self.daily_stats: list[dict[str, Any]] = [
@@ -47,7 +48,11 @@ class MemorySupabaseService:
 
     # User Management
     def create_user(
-        self, email: str, password_hash: str, is_admin: bool = False
+        self,
+        email: str,
+        password_hash: str,
+        is_admin: bool = False,
+        access_expires_at: str | None = None,
     ) -> dict[str, Any]:
         email_clean = email.strip().lower()
         now_str = datetime.now(UTC).isoformat()
@@ -60,6 +65,7 @@ class MemorySupabaseService:
             "created_at": now_str,
             "reset_token": None,
             "reset_token_expires_at": None,
+            "access_expires_at": access_expires_at,
         }
         self.users[email_clean] = user_record
         return user_record
@@ -67,6 +73,38 @@ class MemorySupabaseService:
     def get_user_by_email(self, email: str) -> dict[str, Any] | None:
         email_clean = email.strip().lower()
         return self.users.get(email_clean)
+
+    # Family invite codes
+    def set_user_access_expiry(self, email: str, access_expires_at: str | None) -> bool:
+        self.users[email.strip().lower()]["access_expires_at"] = access_expires_at
+        return True
+
+    def create_invite_code(self, record: dict[str, Any]) -> dict[str, Any]:
+        row = {"id": len(self.invite_codes) + 1, "uses": 0, "revoked": False,
+               "created_at": datetime.now(UTC).isoformat(), **record}
+        self.invite_codes.append(row)
+        return row
+
+    def list_invite_codes(self, limit: int = 100) -> list[dict[str, Any]]:
+        return list(reversed(self.invite_codes))[:limit]
+
+    def revoke_invite_code(self, code_id: int) -> bool:
+        for row in self.invite_codes:
+            if row["id"] == code_id:
+                row["revoked"] = True
+                return True
+        return False
+
+    def redeem_invite_code(self, code: str) -> int | None:
+        now = datetime.now(UTC)
+        for row in self.invite_codes:
+            if row["code"] != code or row["revoked"] or row["uses"] >= row["max_uses"]:
+                continue
+            if row.get("expires_at") and datetime.fromisoformat(row["expires_at"]) <= now:
+                continue
+            row["uses"] += 1
+            return row["access_days"]
+        return None
 
     def update_user_password(self, email: str, password_hash: str) -> bool:
         email_clean = email.strip().lower()
@@ -436,6 +474,17 @@ class MemoryRedisClient:
                 self._ttls.pop(k, None)
                 deleted += 1
         return deleted
+
+    def incr(self, key: str) -> int:
+        value = int(self._data.get(key, "0")) + 1
+        self._data[key] = str(value)
+        return value
+
+    def expire(self, key: str, time: int) -> bool:
+        if key not in self._data:
+            return False
+        self._ttls[key] = time
+        return True
 
     def ttl(self, key: str) -> int:
         if key not in self._data:

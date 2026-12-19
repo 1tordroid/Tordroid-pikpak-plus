@@ -17,12 +17,16 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { BrandLogo } from "@/components/brand-logo";
 import { Loader2 } from "lucide-react";
+import { redeemInvite } from "@/lib/auth-client";
 
 function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // Shown when the server says this account's family access has ended
+  const [expired, setExpired] = useState(false);
+  const [inviteCode, setInviteCode] = useState("");
   const { login } = useAuth();
   const searchParams = useSearchParams();
 
@@ -43,9 +47,15 @@ function LoginForm() {
           ? fromParam
           : "/dashboard";
 
+      if (expired) {
+        await redeemInvite(email, password, inviteCode.trim());
+      }
       await login(email, password, target);
     } catch (err: unknown) {
-      if (axios.isAxiosError(err) && err.response?.data?.message) {
+      if (axios.isAxiosError(err) && err.response?.data?.code === "access_expired") {
+        setExpired(true);
+        setError(String(err.response.data.message));
+      } else if (axios.isAxiosError(err) && err.response?.data?.message) {
         setError(String(err.response.data.message));
       } else {
         setError("Failed to login. Please check your credentials.");
@@ -90,9 +100,7 @@ function LoginForm() {
               <label htmlFor="password" className="td-label">
                 Password
               </label>
-              <Link href="/forgot-password" className="td-link">
-                Forgot password?
-              </Link>
+              <span className="td-meta">Forgot it? Ask Tordroid to reset it.</span>
             </div>
             <Input
               id="password"
@@ -104,6 +112,24 @@ function LoginForm() {
               className="td-input"
             />
           </div>
+          {expired && (
+            <div className="td-field">
+              <label htmlFor="invite" className="td-label">
+                New invite code
+              </label>
+              <Input
+                id="invite"
+                type="text"
+                autoComplete="off"
+                autoCapitalize="characters"
+                placeholder="FAM-XXXX-XXXX"
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value)}
+                required
+                className="td-input"
+              />
+            </div>
+          )}
           <Button
             className="td-btn td-btn-primary w-full"
             type="submit"
@@ -115,7 +141,7 @@ function LoginForm() {
                 Signing in...
               </>
             ) : (
-              "Sign In"
+              expired ? "Continue with new code" : "Sign In"
             )}
           </Button>
         </form>

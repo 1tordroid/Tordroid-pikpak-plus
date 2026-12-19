@@ -7,7 +7,8 @@ import { DashboardOverview } from "./components/dashboard-overview";
 import { UsersTable } from "./components/users-table";
 import { ContentModeration } from "./components/content-moderation";
 import { SystemSettings } from "./components/system-settings";
-import { Activity, Users, FileText, Settings, ShieldCheck } from "lucide-react";
+import { FamilyAccess } from "./components/family-access";
+import { Activity, Users, FileText, Settings, ShieldCheck, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
@@ -65,7 +66,7 @@ export default function AdminPage() {
             Admin Dashboard
           </h1>
           <p className="text-muted-foreground mt-1 text-sm sm:text-base">
-            Manage system users, content, and view analytics.
+            Manage family members, invite codes, content and usage.
           </p>
         </div>
         <div className="flex gap-2">
@@ -88,7 +89,7 @@ export default function AdminPage() {
       </div>
 
       <Tabs defaultValue="overview" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-4 max-w-[620px] bg-muted/60 p-1.5 rounded-xl border border-border/60 backdrop-blur-sm shadow-xs">
+        <TabsList className="grid w-full grid-cols-3 sm:grid-cols-5 max-w-[780px] bg-muted/60 p-1.5 rounded-xl border border-border/60 backdrop-blur-sm shadow-xs">
           <TabsTrigger
             value="overview"
             className="flex items-center justify-center gap-2 rounded-lg py-2 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-xs transition-all font-medium text-xs sm:text-sm"
@@ -100,6 +101,12 @@ export default function AdminPage() {
             className="flex items-center justify-center gap-2 rounded-lg py-2 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-xs transition-all font-medium text-xs sm:text-sm"
           >
             <Users className="h-4 w-4" /> Users
+          </TabsTrigger>
+          <TabsTrigger
+            value="family"
+            className="flex items-center justify-center gap-2 rounded-lg py-2 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-xs transition-all font-medium text-xs sm:text-sm"
+          >
+            <KeyRound className="h-4 w-4" /> Invites
           </TabsTrigger>
           <TabsTrigger
             value="content"
@@ -124,6 +131,12 @@ export default function AdminPage() {
         <TabsContent value="users">
           <ErrorBoundary title="Failed to load Users Table">
             <UsersTable />
+          </ErrorBoundary>
+        </TabsContent>
+
+        <TabsContent value="family">
+          <ErrorBoundary title="Failed to load invite codes">
+            <FamilyAccess />
           </ErrorBoundary>
         </TabsContent>
 

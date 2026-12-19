@@ -111,6 +111,10 @@ def memory_supabase():
     service.create_user("admin@example.com", hash_password("adminPassword123"), is_admin=True)
     service.create_user("blocked@example.com", hash_password("userPassword123"), is_admin=False)
     service.update_user_blocked_status("blocked@example.com", True)
+    # Family invite code used by the auth tests (sign-up upper-cases codes)
+    service.create_invite_code(
+        {"code": "TEST-FAMILY-INVITE", "access_days": 30, "max_uses": 100, "expires_at": None}
+    )
     return service
 
 
@@ -153,7 +157,6 @@ def flask_app(memory_supabase, memory_redis, memory_cache, mock_pikpak, mock_web
     from app.core.config import AppConfig
 
     AppConfig.INTERNAL_API_KEY = "test-internal-token-secret"
-    AppConfig.FAMILY_INVITE_CODE = "test-family-invite"
     AppConfig.TRUSTED_PROXIES = "10.0.0.1,192.168.1.1"
     AppConfig.JWT_SECRET_KEY = "test_jwt_secret_key_fixed_length_32_bytes_min"
     AppConfig.SUPABASE_URL = "https://mock.supabase.co"

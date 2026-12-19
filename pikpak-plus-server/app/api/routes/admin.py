@@ -471,6 +471,98 @@ def update_user_password(email: str):
 # Content Moderation
 # ========================================
 
+@bp.route('/users/<email>/access', methods=['PATCH'])
+@require_admin
+def update_user_access(email: str):
+    """Change when a family member's access ends
+
+    Body:
+        - action: "extend" (needs days), "unlimited" or "end"
+        - days: whole number of days to add, for "extend"
+    """
+    try:
+        data, err = get_json_body(request, required_fields=['action'])
+        if err:
+            return err[0], err[1]
+
+        is_valid, email_clean, _ = validate_email(email)
+        if not is_valid:
+            return jsonify({"error": "Bad Request", "message": "Invalid email"}), 400
+
+        user_service = UserService(get_supabase_service())
+        new_end = user_service.set_user_access(email_clean, data.get('action'), data.get('days'))
+        return jsonify({
+            "message": "Access updated",
+            "email": email_clean,
+            "access_expires_at": new_end,
+        }), 200
+
+    except ValueError as e:
+        status = 404 if str(e) == "User not found" else 400
+        return jsonify({"error": "Bad Request", "message": str(e)}), status
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"Update access error: {e}")
+        return jsonify({"error": "Internal server error", "message": "Failed to update access"}), 500
+
+
+@bp.route('/invite-codes', methods=['GET'])
+@require_admin
+def list_invite_codes():
+    """List invite codes, newest first"""
+    try:
+        codes = get_supabase_service().list_invite_codes()
+        return jsonify({"invite_codes": codes}), 200
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"List invite codes error: {e}")
+        return jsonify({"error": "Internal server error", "message": "Failed to load invite codes"}), 500
+
+
+@bp.route('/invite-codes', methods=['POST'])
+@require_admin
+def create_invite_code():
+    """Make a new family invite code
+
+    Body:
+        - access_days: days of access each sign-up gets (1-3650)
+        - max_uses: how many people can use it (1-100, default 1)
+        - valid_days: days the code can be used before it lapses (1-365, default 7; null = no end)
+        - label: optional note, e.g. "Mummy"
+    """
+    try:
+        data, err = get_json_body(request, required_fields=['access_days'])
+        if err:
+            return err[0], err[1]
+
+        current_user = get_current_user() or {}
+        code = UserService(get_supabase_service()).create_invite_code(
+            access_days=data.get('access_days'),
+            max_uses=data.get('max_uses', 1),
+            valid_days=data.get('valid_days', 7),
+            label=data.get('label') if isinstance(data.get('label'), str) else None,
+            created_by=current_user.get('email'),
+        )
+        return jsonify({"message": "Invite code created", "invite_code": code}), 201
+
+    except ValueError as e:
+        return jsonify({"error": "Bad Request", "message": str(e)}), 400
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"Create invite code error: {e}")
+        return jsonify({"error": "Internal server error", "message": "Failed to create invite code"}), 500
+
+
+@bp.route('/invite-codes/<int:code_id>/revoke', methods=['POST'])
+@require_admin
+def revoke_invite_code(code_id: int):
+    """Stop an invite code from being used again (people already in keep their access)"""
+    try:
+        if not get_supabase_service().revoke_invite_code(code_id):
+            return jsonify({"error": "Not found", "message": "Invite code not found"}), 404
+        return jsonify({"message": "Invite code revoked", "id": code_id}), 200
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"Revoke invite code error: {e}")
+        return jsonify({"error": "Internal server error", "message": "Failed to revoke invite code"}), 500
+
+
 @bp.route('/logs', methods=['GET'])
 @require_admin
 def get_logs():

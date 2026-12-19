@@ -136,6 +136,16 @@ export function Header({
                       <p className="text-sm font-medium leading-none text-foreground truncate">
                         {user.email}
                       </p>
+                      {user.access_expires_at && !isAdmin && (
+                        <p className="text-xs text-muted-foreground">
+                          Access until{" "}
+                          {new Date(user.access_expires_at).toLocaleDateString("en-IN", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </p>
+                      )}
                     </div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator className="my-1 border-border/50" />

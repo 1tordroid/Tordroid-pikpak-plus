@@ -460,6 +460,20 @@ export interface AuthUser {
   is_admin: boolean;
   blocked: boolean;
   created_at?: string;
+  // When family access ends; null or missing means no limit
+  access_expires_at?: string | null;
+}
+
+export interface InviteCode {
+  id: number;
+  code: string;
+  label: string | null;
+  access_days: number;
+  max_uses: number;
+  uses: number;
+  expires_at: string | null;
+  revoked: boolean;
+  created_at: string;
 }
 
 export interface AuthResponse {

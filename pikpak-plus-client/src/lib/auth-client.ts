@@ -44,6 +44,20 @@ export const register = async (
   return res.data;
 };
 
+// Adds a new invite code's days to an account (also works once access ended)
+export const redeemInvite = async (
+  email: string,
+  password: string,
+  inviteCode: string,
+): Promise<AuthResponse> => {
+  const res = await axios.post(
+    `${getApiUrl()}/redeem-invite`,
+    { email, password, invite_code: inviteCode },
+    { withCredentials: true },
+  );
+  return res.data;
+};
+
 export const logout = async (): Promise<void> => {
   try {
     await authClient.post("logout");

@@ -590,7 +590,13 @@ class SupabaseService:
     # User Management Methods
     # ========================================
 
-    def create_user(self, email: str, password_hash: str, is_admin: bool = False) -> dict[str, Any]:
+    def create_user(
+        self,
+        email: str,
+        password_hash: str,
+        is_admin: bool = False,
+        access_expires_at: str | None = None,
+    ) -> dict[str, Any]:
         """Insert new user into database
 
         Args:
@@ -609,7 +615,8 @@ class SupabaseService:
                 "email": email,
                 "password_hash": password_hash,
                 "is_admin": is_admin,
-                "blocked": False
+                "blocked": False,
+                "access_expires_at": access_expires_at,
             }).execute()
 
             rows = cast(list[dict[str, Any]], response.data or [])
@@ -869,7 +876,7 @@ class SupabaseService:
 
         try:
             query = self.client.table("users") \
-                .select("email, is_admin, blocked, created_at", count=CountMethod.exact)
+                .select("email, is_admin, blocked, created_at, access_expires_at", count=CountMethod.exact)
 
             # Apply filter if specified
             if blocked_filter is not None:
@@ -887,6 +894,61 @@ class SupabaseService:
         except Exception as e:
             logger.error(f"Error fetching users list: {e}")
             raise
+
+    # Family invite codes and access dates
+
+    def set_user_access_expiry(self, email: str, access_expires_at: str | None) -> bool:
+        """Set when a user's access ends (None = no limit)."""
+        if not self.client:
+            raise RuntimeError(SUPABASE_CLIENT_NOT_INITIALIZED)
+        self.client.table("users") \
+            .update({"access_expires_at": access_expires_at}) \
+            .eq("email", email) \
+            .execute()
+        return True
+
+    def create_invite_code(self, record: dict[str, Any]) -> dict[str, Any]:
+        """Insert an invite code row."""
+        if not self.client:
+            raise RuntimeError(SUPABASE_CLIENT_NOT_INITIALIZED)
+        response = self.client.table("invite_codes").insert(record).execute()
+        rows = cast(list[dict[str, Any]], response.data or [])
+        if not rows:
+            raise RuntimeError("Failed to create invite code")
+        return rows[0]
+
+    def list_invite_codes(self, limit: int = 100) -> list[dict[str, Any]]:
+        """Newest invite codes first."""
+        if not self.client:
+            raise RuntimeError(SUPABASE_CLIENT_NOT_INITIALIZED)
+        response = self.client.table("invite_codes") \
+            .select("*") \
+            .order("created_at", desc=True) \
+            .limit(limit) \
+            .execute()
+        return cast(list[dict[str, Any]], response.data or [])
+
+    def revoke_invite_code(self, code_id: int) -> bool:
+        """Stop a code from being used again. Returns False if it does not exist."""
+        if not self.client:
+            raise RuntimeError(SUPABASE_CLIENT_NOT_INITIALIZED)
+        response = self.client.table("invite_codes") \
+            .update({"revoked": True}) \
+            .eq("id", code_id) \
+            .execute()
+        return bool(response.data)
+
+    def redeem_invite_code(self, code: str) -> int | None:
+        """Use up one redemption of a code; returns its access_days or None."""
+        if not self.client:
+            raise RuntimeError(SUPABASE_CLIENT_NOT_INITIALIZED)
+        response = self.client.rpc("redeem_invite_code", {"p_code": code}).execute()
+        days = response.data
+        if isinstance(days, list):
+            days = days[0] if days else None
+        if isinstance(days, dict):
+            days = next(iter(days.values()), None)
+        return int(days) if days is not None else None
 
     def get_user_tasks(self, email: str, offset: int, limit: int) -> dict[str, Any]:
         """Get user's tasks from public_actions (filtered by user_email)

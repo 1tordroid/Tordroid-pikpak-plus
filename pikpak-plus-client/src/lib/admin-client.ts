@@ -9,6 +9,7 @@ import {
   DailyStats,
   SystemConfig,
   SchedulerStatus,
+  InviteCode,
 } from "@/types/api";
 
 // Create an axios instance for admin requests with secure cookie credentials
@@ -112,4 +113,36 @@ export const triggerCleanup = async (): Promise<{ message: string }> => {
 export const getSchedulerStatus = async (): Promise<SchedulerStatus> => {
   const res = await adminClient.get("admin/scheduler/status");
   return res.data;
+};
+
+// Family access
+export const setUserAccess = async (
+  email: string,
+  action: "extend" | "unlimited" | "end",
+  days?: number,
+): Promise<{ access_expires_at: string | null }> => {
+  const res = await adminClient.patch(
+    `admin/users/${encodeURIComponent(email)}/access`,
+    { action, days },
+  );
+  return res.data;
+};
+
+export const getInviteCodes = async (): Promise<InviteCode[]> => {
+  const res = await adminClient.get("admin/invite-codes");
+  return res.data.invite_codes;
+};
+
+export const createInviteCode = async (body: {
+  access_days: number;
+  max_uses: number;
+  valid_days: number | null;
+  label?: string;
+}): Promise<InviteCode> => {
+  const res = await adminClient.post("admin/invite-codes", body);
+  return res.data.invite_code;
+};
+
+export const revokeInviteCode = async (id: number): Promise<void> => {
+  await adminClient.post(`admin/invite-codes/${id}/revoke`);
 };

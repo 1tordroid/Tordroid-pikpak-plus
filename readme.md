@@ -13,7 +13,7 @@
 
 ## Features
 
-- **Family-only sign-up** with an invite code (`FAMILY_INVITE_CODE`); registration is closed when it is not set.
+- **Family-only sign-up** with time-limited invite codes. The admin makes a code in Admin > Invites, choosing how many days of access it gives and how many people can use it. When someone's access ends, they enter a new code on the sign-in page.
 - **Watch downloads**: finished torrents get a player that uses PikPak's browser-friendly transcodes (HLS via hls.js) with a quality switcher, and can be opened in **VLC** on Android, iOS and desktop for anything the browser can't decode.
 - **Read-only WebDAV** logins (`https://dav.mypikpak.com`) generated automatically every 24 hours, so family can browse and stream from apps like VLC, Solid Explorer or Infuse without being able to delete anything.
 - **Downloads**: add magnet links to the shared PikPak account and track progress.
@@ -38,7 +38,7 @@
    curl -fsSL https://raw.githubusercontent.com/1tordroid/Tordroid-pikpak-plus/tordroid-plus/deploy/setup-server.sh | sudo bash
    ```
    This adds swap, installs Docker, and puts `docker-compose.yml` and a template `.env` in `/opt/tordroid-plus`.
-3. **Settings**: fill in `/opt/tordroid-plus/.env` (see [`example.env`](example.env)): PikPak login, `SUPABASE_URL`/`SUPABASE_KEY`, `ADMIN_EMAIL`/`ADMIN_PASSWORD`, `FAMILY_INVITE_CODE`, `JWT_SECRET_KEY`.
+3. **Settings**: fill in `/opt/tordroid-plus/.env` (see [`example.env`](example.env)): PikPak login, `SUPABASE_URL`/`SUPABASE_KEY`, `ADMIN_EMAIL`/`ADMIN_PASSWORD`, `JWT_SECRET_KEY`. After the first start, sign in as the admin and create invite codes in Admin > Invites.
 4. **Public address**, one of:
    - **Cloudflare Tunnel**: put the tunnel's `config.yml` and credentials in `/opt/tordroid-plus/cloudflared/` and set `COMPOSE_PROFILES=tunnel`.
    - **Caddy**: open ports 80/443 and set `COMPOSE_PROFILES=https` and `SITE_DOMAIN=your.domain`.
@@ -58,12 +58,6 @@ cd pikpak-plus-server && pip install -r requirements.txt && python run.py
 celery -A app.celery_app.celery_app worker --loglevel=info
 celery -A app.celery_app.celery_app beat --loglevel=info
 ```
-
-## Security notes
-
-- WebDAV credentials are only returned to signed-in users; WebDAV management endpoints require an admin.
-- Generated WebDAV clients are read-only; a client that can't be made read-only is deleted instead of handed out.
-- The Supabase schema grants nothing to the public (anon/publishable) key.
 
 ## Credits & license
 

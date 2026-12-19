@@ -78,6 +78,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const isPublicPage =
         pathname === "/" ||
         pathname?.startsWith("/faq") ||
+        pathname?.startsWith("/privacy") ||
+        pathname?.startsWith("/terms") ||
         pathname?.startsWith("/maintenance") ||
         pathname?.startsWith("/statistics");
 
@@ -157,6 +159,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isPublicPage =
     pathname === "/" ||
     pathname?.startsWith("/faq") ||
+        pathname?.startsWith("/privacy") ||
+        pathname?.startsWith("/terms") ||
     pathname?.startsWith("/maintenance") ||
     pathname?.startsWith("/statistics");
   const isUnprotected = isAuthPage || isPublicPage;
@@ -168,6 +172,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Allow documentation/public informational pages to display immediately
       return (
         pathname?.startsWith("/faq") ||
+        pathname?.startsWith("/privacy") ||
+        pathname?.startsWith("/terms") ||
         pathname?.startsWith("/maintenance") ||
         pathname?.startsWith("/statistics")
       );

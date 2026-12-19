@@ -29,7 +29,6 @@ x-server-env: &server-env
   ADMIN_EMAIL: ${ADMIN_EMAIL}
   ADMIN_PASSWORD: ${ADMIN_PASSWORD}
   PASSWORD_RESET_TOKEN_EXPIRATION_HOURS: ${PASSWORD_RESET_TOKEN_EXPIRATION_HOURS:-1}
-  FAMILY_INVITE_CODE: ${FAMILY_INVITE_CODE}
   # Public site address: password reset links and the API's CORS origin
   FRONTEND_URL: ${FRONTEND_URL:-}
   # The sign-in cookie is only sent over HTTPS (the site sits behind Caddy or the tunnel)

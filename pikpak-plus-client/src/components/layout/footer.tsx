@@ -22,6 +22,18 @@ export function Footer({ className }: Readonly<FooterProps> = {}) {
           >
             FAQ
           </Link>
+          <Link
+            href="/privacy"
+            className="text-muted-foreground hover:text-primary hover:underline transition-colors"
+          >
+            Privacy
+          </Link>
+          <Link
+            href="/terms"
+            className="text-muted-foreground hover:text-primary hover:underline transition-colors"
+          >
+            Terms
+          </Link>
           <a
             href="https://jackett.pikpak-plus.com"
             target="_blank"

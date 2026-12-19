@@ -78,7 +78,6 @@ services:
       - SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL:-}
       - SMTP_FROM_NAME=${SMTP_FROM_NAME:-Tordroid Plus}
       - FRONTEND_URL=${FRONTEND_URL:-}
-      - FAMILY_INVITE_CODE=${FAMILY_INVITE_CODE:-}
 
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:5000/health/ready"]
@@ -126,7 +125,6 @@ services:
       - SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL:-}
       - SMTP_FROM_NAME=${SMTP_FROM_NAME:-Tordroid Plus}
       - FRONTEND_URL=${FRONTEND_URL:-}
-      - FAMILY_INVITE_CODE=${FAMILY_INVITE_CODE:-}
 
   beat:
     build: ./pikpak-plus-server
@@ -167,7 +165,6 @@ services:
       - SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL:-}
       - SMTP_FROM_NAME=${SMTP_FROM_NAME:-Tordroid Plus}
       - FRONTEND_URL=${FRONTEND_URL:-}
-      - FAMILY_INVITE_CODE=${FAMILY_INVITE_CODE:-}
 
   redis:
     image: redis:7-alpine

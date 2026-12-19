@@ -1,0 +1,58 @@
+"""Small fixed-window rate limits for the sign-in endpoints, kept in Redis."""
+
+import logging
+from functools import wraps
+
+from flask import jsonify, request
+
+logger = logging.getLogger(__name__)
+
+
+def client_ip() -> str:
+    # shortcut: trusts CF-Connecting-IP / X-Forwarded-For because the server is
+    # reachable only through the Cloudflare Tunnel; if a port is ever opened
+    # to the internet, these headers can be forged and this must change.
+    cf_ip = request.headers.get("CF-Connecting-IP", "").strip()
+    if cf_ip:
+        return cf_ip
+    xff = request.headers.get("X-Forwarded-For", "")
+    first = xff.split(",")[0].strip()
+    return first or request.remote_addr or "unknown"
+
+
+def rate_limit(name: str, limit: int, window_seconds: int):
+    """Allow `limit` requests per client IP per window; then answer 429.
+
+    Fails open (allows the request) if Redis is unavailable, so a Redis
+    outage cannot lock the family out.
+    """
+
+    def decorator(f):
+        @wraps(f)
+        def wrapper(*args, **kwargs):
+            from app.api.utils.dependencies import get_redis_client
+
+            redis_client = get_redis_client()
+            if redis_client is not None:
+                key = f"ratelimit:{name}:{client_ip()}"
+                try:
+                    count = redis_client.incr(key)
+                    if count == 1:
+                        redis_client.expire(key, window_seconds)
+                    if count > limit:
+                        retry = redis_client.ttl(key)
+                        response = jsonify(
+                            {
+                                "error": "Too many attempts",
+                                "message": "Too many attempts. Please wait a few minutes and try again.",
+                            }
+                        )
+                        response.headers["Retry-After"] = str(max(int(retry), 1))
+                        return response, 429
+                except Exception as e:  # noqa: BLE001
+                    logger.warning(f"Rate limit check skipped ({name}): {e}")
+            return f(*args, **kwargs)
+
+        return wrapper
+
+    return decorator

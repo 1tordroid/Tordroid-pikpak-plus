@@ -12,6 +12,7 @@ import {
   blockUser,
   unblockUser,
   getUserDetails,
+  setUserAccess,
 } from "@/lib/admin-client";
 import {
   Table,
@@ -31,6 +32,9 @@ import {
   ShieldCheck,
   Eye,
   Loader2,
+  CalendarPlus,
+  Infinity as InfinityIcon,
+  CalendarX,
 } from "lucide-react";
 import { format } from "date-fns";
 import {
@@ -106,6 +110,40 @@ export function UsersTable() {
     }
   };
 
+  const handleAccess = async (
+    email: string,
+    action: "extend" | "unlimited" | "end",
+  ) => {
+    let days: number | undefined;
+    if (action === "extend") {
+      const answer = prompt(`Add how many days of access for ${email}?`, "30");
+      if (answer === null) return;
+      days = Number(answer);
+      if (!Number.isInteger(days) || days < 1 || days > 3650) {
+        alert("Enter a whole number of days from 1 to 3650.");
+        return;
+      }
+    } else if (
+      action === "end" &&
+      !confirm(`End access for ${email} now? They can come back with a new invite code.`)
+    ) {
+      return;
+    }
+    try {
+      await setUserAccess(email, action, days);
+      queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
+    } catch (error) {
+      console.error("Failed to change access", error);
+      alert("Failed to change access");
+    }
+  };
+
+  const accessLabel = (user: AuthUser) => {
+    if (user.is_admin || !user.access_expires_at) return "No limit";
+    const ends = new Date(user.access_expires_at);
+    return ends <= new Date() ? `Ended ${format(ends, "MMM d")}` : format(ends, "MMM d, yyyy");
+  };
+
   const loadUserDetails = async (email: string) => {
     setDetailsLoading(true);
     try {
@@ -148,13 +186,14 @@ export function UsersTable() {
               <TableHead className="p-3 sm:p-4 font-semibold text-xs text-muted-foreground uppercase tracking-wider">Role</TableHead>
               <TableHead className="p-3 sm:p-4 font-semibold text-xs text-muted-foreground uppercase tracking-wider">Status</TableHead>
               <TableHead className="p-3 sm:p-4 font-semibold text-xs text-muted-foreground uppercase tracking-wider">Joined</TableHead>
+              <TableHead className="p-3 sm:p-4 font-semibold text-xs text-muted-foreground uppercase tracking-wider">Access until</TableHead>
               <TableHead className="p-3 sm:p-4 text-right font-semibold text-xs text-muted-foreground uppercase tracking-wider">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
               <TableRow>
-                <TableCell colSpan={5} className="h-32 text-center">
+                <TableCell colSpan={6} className="h-32 text-center">
                   <div className="flex justify-center items-center">
                     <Loader2 className="h-6 w-6 animate-spin text-primary" />
                   </div>
@@ -162,7 +201,7 @@ export function UsersTable() {
               </TableRow>
             ) : users.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="h-32 text-center text-muted-foreground">
+                <TableCell colSpan={6} className="h-32 text-center text-muted-foreground">
                   No users found.
                 </TableCell>
               </TableRow>
@@ -200,6 +239,9 @@ export function UsersTable() {
                       ? format(new Date(user.created_at), "MMM d, yyyy")
                       : "N/A"}
                   </TableCell>
+                  <TableCell className="p-3 sm:p-4 text-xs sm:text-sm text-muted-foreground">
+                    {accessLabel(user)}
+                  </TableCell>
                   <TableCell className="p-3 sm:p-4 text-right">
                     <Dialog>
                       <DropdownMenu>
@@ -221,6 +263,21 @@ export function UsersTable() {
                               <Eye className="mr-2 h-4 w-4 text-muted-foreground" /> View Details
                             </DropdownMenuItem>
                           </DialogTrigger>
+                          {!user.is_admin && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuLabel className="text-xs text-muted-foreground">Access</DropdownMenuLabel>
+                              <DropdownMenuItem onClick={() => handleAccess(user.email, "extend")} className="cursor-pointer">
+                                <CalendarPlus className="mr-2 h-4 w-4 text-muted-foreground" /> Add days
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => handleAccess(user.email, "unlimited")} className="cursor-pointer">
+                                <InfinityIcon className="mr-2 h-4 w-4 text-muted-foreground" /> No time limit
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => handleAccess(user.email, "end")} className="cursor-pointer text-destructive focus:text-destructive">
+                                <CalendarX className="mr-2 h-4 w-4 text-destructive" /> End access now
+                              </DropdownMenuItem>
+                            </>
+                          )}
                           <DropdownMenuSeparator />
                           {user.blocked ? (
                             <DropdownMenuItem

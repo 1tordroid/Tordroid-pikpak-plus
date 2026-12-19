@@ -1,6 +1,7 @@
 """User Service Module - Handles user management operations"""
 
 import logging
+import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -14,6 +15,16 @@ from app.core.config import AppConfig
 from app.services.email_service import EmailService
 
 logger = logging.getLogger(__name__)
+
+# No 0/O, 1/I/L, so codes read out over the phone are not mistyped
+INVITE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+
+
+class InviteCodeError(ValueError):
+    """The invite code is wrong, used up, revoked or past its date."""
+
+    def __init__(self):
+        super().__init__("That invite code is not valid. It may be used up or expired.")
 
 
 class UserService:
@@ -29,38 +40,33 @@ class UserService:
         self.supabase_service = supabase_service
         self.email_service = email_service or EmailService()
 
-    def register_user(self, email: str, password: str) -> dict[str, Any]:
-        """Create a new user account
-
-        Args:
-            email: User's email address
-            password: Plain text password
-
-        Returns:
-            Dictionary containing user information
+    def register_user(self, email: str, password: str, invite_code: str) -> dict[str, Any]:
+        """Create a family account with a time-limited invite code
 
         Raises:
-            ValueError: If email already exists or validation fails
+            ValueError: If the email exists or the code is not valid
         """
-        # Check if user already exists
-        existing_user = self.supabase_service.get_user_by_email(email)
-        if existing_user:
+        if self.supabase_service.get_user_by_email(email):
             raise ValueError("Email already registered")
 
-        # Hash password
-        password_hash = hash_password(password)
+        days = self.supabase_service.redeem_invite_code(invite_code)
+        if not days:
+            raise InviteCodeError()
 
-        # Create user in database
-        user = self.supabase_service.create_user(email, password_hash, is_admin=False)
+        user = self.supabase_service.create_user(
+            email,
+            hash_password(password),
+            is_admin=False,
+            access_expires_at=(datetime.now(UTC) + timedelta(days=days)).isoformat(),
+        )
+        logger.info(f"New user registered: {email} ({days} days)")
 
-        logger.info(f"New user registered: {email}")
-
-        # Return user without password hash
         return {
             "email": user["email"],
             "is_admin": user.get("is_admin", False),
             "blocked": user.get("blocked", False),
             "created_at": user.get("created_at"),
+            "access_expires_at": user.get("access_expires_at"),
         }
 
     def authenticate_user(self, email: str, password: str) -> dict[str, Any] | None:
@@ -92,6 +98,7 @@ class UserService:
             "is_admin": user.get("is_admin", False),
             "blocked": user.get("blocked", False),
             "created_at": user.get("created_at"),
+            "access_expires_at": user.get("access_expires_at"),
         }
 
     def get_user_by_email(self, email: str) -> dict[str, Any] | None:
@@ -114,6 +121,7 @@ class UserService:
             "is_admin": user.get("is_admin", False),
             "blocked": user.get("blocked", False),
             "created_at": user.get("created_at"),
+            "access_expires_at": user.get("access_expires_at"),
         }
 
     def request_password_reset(self, email: str) -> bool:
@@ -210,6 +218,97 @@ class UserService:
         logger.info(f"User unblocked: {email}")
         return True
 
+    # Family access
+
+    @staticmethod
+    def access_ends_at(user: dict[str, Any]) -> datetime | None:
+        """When the user's access ends; None means no limit (admins always)."""
+        if user.get("is_admin"):
+            return None
+        raw = user.get("access_expires_at")
+        if not raw:
+            return None
+        ends = raw if isinstance(raw, datetime) else datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        return ends if ends.tzinfo else ends.replace(tzinfo=UTC)
+
+    def access_expired(self, user: dict[str, Any]) -> bool:
+        ends = self.access_ends_at(user)
+        return ends is not None and ends <= datetime.now(UTC)
+
+    def redeem_for_user(self, email: str, invite_code: str) -> str:
+        """Add a code's days to an existing account, counted from now or from
+        the current end date if that is later. Returns the new end date."""
+        user = self.supabase_service.get_user_by_email(email)
+        if not user:
+            raise ValueError("User not found")
+        current = self.access_ends_at(user)
+        if current is None:
+            # No limit already: do not use up a code that could not add anything
+            raise ValueError("This account has no time limit, so it does not need a code")
+        days = self.supabase_service.redeem_invite_code(invite_code)
+        if not days:
+            raise InviteCodeError()
+        now = datetime.now(UTC)
+        start = max(current, now)
+        new_end = (start + timedelta(days=days)).isoformat()
+        self.supabase_service.set_user_access_expiry(email, new_end)
+        logger.info(f"Access for {email} extended by {days} days")
+        return new_end
+
+    def set_user_access(self, email: str, action: str, days: int | None = None) -> str | None:
+        """Admin: 'extend' by days, 'unlimited', or 'end' now. Returns the new end date."""
+        user = self.supabase_service.get_user_by_email(email)
+        if not user:
+            raise ValueError("User not found")
+        now = datetime.now(UTC)
+        if action == "unlimited":
+            new_end = None
+        elif action == "end":
+            new_end = now.isoformat()
+        elif action == "extend":
+            if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= 3650:
+                raise ValueError("days must be a whole number from 1 to 3650")
+            current = self.access_ends_at(user)
+            start = max(current, now) if current else now
+            new_end = (start + timedelta(days=days)).isoformat()
+        else:
+            raise ValueError("action must be extend, unlimited or end")
+        self.supabase_service.set_user_access_expiry(email, new_end)
+        logger.info(f"Access for {email} set to {new_end or 'no limit'}")
+        return new_end
+
+    def create_invite_code(
+        self,
+        access_days: int,
+        max_uses: int = 1,
+        valid_days: int | None = 7,
+        label: str | None = None,
+        created_by: str | None = None,
+    ) -> dict[str, Any]:
+        """Admin: make a new random invite code."""
+        for name, value, high in (("access_days", access_days, 3650), ("max_uses", max_uses, 100)):
+            if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= high:
+                raise ValueError(f"{name} must be a whole number from 1 to {high}")
+        if valid_days is not None and (
+            not isinstance(valid_days, int) or isinstance(valid_days, bool) or not 1 <= valid_days <= 365
+        ):
+            raise ValueError("valid_days must be a whole number from 1 to 365")
+        code = "FAM-" + "-".join(
+            "".join(secrets.choice(INVITE_ALPHABET) for _ in range(4)) for _ in range(2)
+        )
+        return self.supabase_service.create_invite_code(
+            {
+                "code": code,
+                "label": (label or "").strip()[:60] or None,
+                "access_days": access_days,
+                "max_uses": max_uses,
+                "expires_at": (datetime.now(UTC) + timedelta(days=valid_days)).isoformat()
+                if valid_days
+                else None,
+                "created_by": created_by,
+            }
+        )
+
     def is_user_blocked(self, email: str) -> bool:
         """Check if user is blocked
 
@@ -288,6 +387,7 @@ class UserService:
             "is_admin": user.get("is_admin", False),
             "blocked": user.get("blocked", False),
             "created_at": user.get("created_at"),
+            "access_expires_at": user.get("access_expires_at"),
         }
 
     def delete_user(self, email: str) -> dict[str, Any]:
