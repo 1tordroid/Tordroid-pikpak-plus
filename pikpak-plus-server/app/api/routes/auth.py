@@ -19,6 +19,13 @@ logger = logging.getLogger(__name__)
 bp = Blueprint("auth", __name__)
 
 
+def _session_hours(data) -> int:
+    """24 h for the website; APP_SESSION_DAYS when the app asks to be remembered."""
+    if isinstance(data, dict) and data.get("remember") is True:
+        return AppConfig.APP_SESSION_DAYS * 24
+    return AppConfig.JWT_EXPIRATION_HOURS
+
+
 def _set_auth_cookie(response, token: str):
     """Set secure HttpOnly authentication cookie on response"""
     is_secure = request.is_secure or (
@@ -83,13 +90,13 @@ def register():
             ), 400
 
         # Password validation
-        is_valid_pass, pass_err = validate_password(password, min_len=6, max_len=128)
+        is_valid_pass, pass_err = validate_password(password, min_len=AppConfig.MIN_PASSWORD_LENGTH, max_len=128)
         if not is_valid_pass:
-            if len(str(password)) < 6:
+            if len(str(password)) < AppConfig.MIN_PASSWORD_LENGTH:
                 return jsonify(
                     {
                         "error": "Weak password",
-                        "message": "Password must be at least 6 characters long",
+                        "message": f"Password must be at least {AppConfig.MIN_PASSWORD_LENGTH} characters long",
                     }
                 ), 400
             return jsonify(
@@ -110,7 +117,7 @@ def register():
         token = create_access_token(
             user,
             AppConfig.JWT_SECRET_KEY,
-            AppConfig.JWT_EXPIRATION_HOURS,
+            _session_hours(data),
             not_after=user_service.access_ends_at(user),
         )
 
@@ -206,7 +213,7 @@ def login():
         token = create_access_token(
             user,
             AppConfig.JWT_SECRET_KEY,
-            AppConfig.JWT_EXPIRATION_HOURS,
+            _session_hours(data),
             not_after=user_service.access_ends_at(user),
         )
 
@@ -291,7 +298,7 @@ def redeem_invite():
         token = create_access_token(
             user,
             AppConfig.JWT_SECRET_KEY,
-            AppConfig.JWT_EXPIRATION_HOURS,
+            _session_hours(data),
             not_after=user_service.access_ends_at(user),
         )
         response = jsonify(
@@ -461,14 +468,14 @@ def reset_password():
 
         # Password validation
         is_valid_pass, pass_err = validate_password(
-            new_password, min_len=6, max_len=128
+            new_password, min_len=AppConfig.MIN_PASSWORD_LENGTH, max_len=128
         )
         if not is_valid_pass:
-            if len(str(new_password)) < 6:
+            if len(str(new_password)) < AppConfig.MIN_PASSWORD_LENGTH:
                 return jsonify(
                     {
                         "error": "Weak password",
-                        "message": "Password must be at least 6 characters long",
+                        "message": f"Password must be at least {AppConfig.MIN_PASSWORD_LENGTH} characters long",
                     }
                 ), 400
             return jsonify(

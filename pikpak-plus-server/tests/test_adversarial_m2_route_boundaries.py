@@ -273,14 +273,14 @@ def test_route_statistics_limit_boundaries(test_client):
 # ==============================================================================
 
 def test_route_auth_password_length_matrix(test_client):
-    """Test /register password length boundaries (min 6, max 128) and DoS payloads."""
+    """Test /register password length boundaries (min 10, max 128) and DoS payloads."""
     # Short password (5 chars)
     res = test_client.post(
         "/register",
         json={"email": "pass_short@example.com", "password": "12345", "invite_code": "test-family-invite"}
     )
     assert res.status_code == 400
-    assert "at least 6 characters" in res.get_json()["message"]
+    assert "at least 10 characters" in res.get_json()["message"]
 
     # Oversized password (129 chars)
     res = test_client.post(

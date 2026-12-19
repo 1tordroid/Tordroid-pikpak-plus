@@ -230,7 +230,7 @@ def create_user():
 
     Body:
         - email: User's email address
-        - password: Plain text password (min 6 characters)
+        - password: Plain text password (min 10 characters)
         - is_admin: Optional boolean, default False
     """
     try:
@@ -262,10 +262,10 @@ def create_user():
                 "message": "Invalid email format"
             }), 400
 
-        if len(password) < 6:
+        if len(password) < AppConfig.MIN_PASSWORD_LENGTH:
             return jsonify({
                 "error": "Bad Request",
-                "message": "Password must be at least 6 characters"
+                "message": f"Password must be at least {AppConfig.MIN_PASSWORD_LENGTH} characters"
             }), 400
 
         supabase_service = get_supabase_service()
@@ -414,7 +414,7 @@ def update_user_password(email: str):
     """Reset user password (admin override)
 
     Body:
-        - new_password: New plain text password (min 6 characters)
+        - new_password: New plain text password (min 10 characters)
     """
     try:
         data, err = get_json_body(request, required_fields=['new_password'])
@@ -428,10 +428,10 @@ def update_user_password(email: str):
                 "message": "new_password is required"
             }), 400
 
-        if len(new_password) < 6:
+        if len(new_password) < AppConfig.MIN_PASSWORD_LENGTH:
             return jsonify({
                 "error": "Bad Request",
-                "message": "Password must be at least 6 characters"
+                "message": f"Password must be at least {AppConfig.MIN_PASSWORD_LENGTH} characters"
             }), 400
 
         supabase_service = get_supabase_service()

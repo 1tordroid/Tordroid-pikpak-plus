@@ -95,6 +95,17 @@ $$;
 revoke all on function redeem_invite_code(text) from public, anon, authenticated;
 grant execute on function redeem_invite_code(text) to service_role;
 
+-- Where each person stopped in each video (Continue watching, resume)
+create table if not exists watch_progress (
+    user_email text not null,
+    file_id text not null,
+    title text,
+    position_ms bigint not null default 0,
+    duration_ms bigint not null default 0,
+    updated_at timestamp with time zone default now() not null,
+    primary key (user_email, file_id)
+);
+
 -- Indexes
 create index if not exists idx_daily_statistics_date on daily_statistics(date desc);
 create index if not exists idx_public_actions_created_at on public_actions(created_at desc);
@@ -106,6 +117,7 @@ create index if not exists idx_public_actions_user_email on public_actions(user_
 create index if not exists idx_users_email on users(email);
 create index if not exists idx_users_blocked on users(blocked);
 create index if not exists idx_users_is_admin on users(is_admin);
+create index if not exists idx_watch_progress_recent on watch_progress(user_email, updated_at desc);
 create index if not exists idx_invite_codes_created_at on invite_codes(created_at desc);
 create index if not exists idx_users_reset_token on users(reset_token) where reset_token is not null;
 
@@ -129,7 +141,7 @@ declare
     t text;
     p record;
 begin
-    foreach t in array array['public_actions', 'daily_statistics', 'pikpak_tokens', 'users', 'invite_codes'] loop
+    foreach t in array array['public_actions', 'daily_statistics', 'pikpak_tokens', 'users', 'invite_codes', 'watch_progress'] loop
         execute format('alter table public.%I enable row level security', t);
         for p in select policyname from pg_policies where schemaname = 'public' and tablename = t loop
             execute format('drop policy %I on public.%I', p.policyname, t);

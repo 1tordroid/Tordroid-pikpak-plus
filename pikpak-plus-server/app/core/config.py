@@ -145,6 +145,11 @@ class AppConfig:
     # Parent folder in PikPak that holds one folder per family member
     FAMILY_FOLDER_NAME = os.getenv("FAMILY_FOLDER_NAME", "Tordroid Plus").strip() or "Tordroid Plus"
 
+    # Shortest password accepted when a password is set or changed
+    MIN_PASSWORD_LENGTH = 10
+    # Sessions for the Android app ("remember": true) last this long, never past access end
+    APP_SESSION_DAYS = int(os.getenv("APP_SESSION_DAYS", "30"))
+
     # JWT Configuration - resolved deterministically across multi-worker instances
     JWT_SECRET_KEY = _resolve_jwt_secret()
     JWT_EXPIRATION_HOURS = int(os.getenv("JWT_EXPIRATION_HOURS", "24"))

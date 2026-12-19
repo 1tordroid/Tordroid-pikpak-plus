@@ -19,6 +19,7 @@ class MemorySupabaseService:
     def __init__(self):
         self.users: dict[str, dict[str, Any]] = {}
         self.invite_codes: list[dict[str, Any]] = []
+        self.progress: dict[tuple[str, str], dict[str, Any]] = {}
         self.actions: list[dict[str, Any]] = []
         self.shares: list[dict[str, Any]] = []
         self.daily_stats: list[dict[str, Any]] = [
@@ -78,6 +79,21 @@ class MemorySupabaseService:
     def set_user_access_expiry(self, email: str, access_expires_at: str | None) -> bool:
         self.users[email.strip().lower()]["access_expires_at"] = access_expires_at
         return True
+
+    # Watch position per person
+    def list_progress(self, email, limit=20):
+        rows = [r for (e, _), r in self.progress.items() if e == email]
+        return sorted(rows, key=lambda r: r["updated_at"], reverse=True)[:limit]
+
+    def get_progress(self, email, file_id):
+        return self.progress.get((email, file_id))
+
+    def save_progress(self, email, file_id, position_ms, duration_ms, title):
+        self.progress[(email, file_id)] = {"file_id": file_id, "title": title, "position_ms": position_ms,
+                                           "duration_ms": duration_ms, "updated_at": datetime.now(UTC).isoformat()}
+
+    def delete_progress(self, email, file_id):
+        self.progress.pop((email, file_id), None)
 
     def set_user_folder_id(self, email: str, folder_id: str) -> bool:
         # Like a database UPDATE: no row, nothing changes

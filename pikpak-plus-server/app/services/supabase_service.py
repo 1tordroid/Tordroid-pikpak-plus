@@ -908,6 +908,37 @@ class SupabaseService:
             .execute()
         return True
 
+    # Watch position per person
+
+    def list_progress(self, email: str, limit: int = 20) -> list[dict[str, Any]]:
+        if not self.client:
+            raise RuntimeError(SUPABASE_CLIENT_NOT_INITIALIZED)
+        res = self.client.table("watch_progress").select("file_id, title, position_ms, duration_ms, updated_at") \
+            .eq("user_email", email).order("updated_at", desc=True).limit(limit).execute()
+        return cast(list[dict[str, Any]], res.data or [])
+
+    def get_progress(self, email: str, file_id: str) -> dict[str, Any] | None:
+        if not self.client:
+            raise RuntimeError(SUPABASE_CLIENT_NOT_INITIALIZED)
+        res = self.client.table("watch_progress").select("file_id, title, position_ms, duration_ms, updated_at") \
+            .eq("user_email", email).eq("file_id", file_id).limit(1).execute()
+        rows = cast(list[dict[str, Any]], res.data or [])
+        return rows[0] if rows else None
+
+    def save_progress(self, email: str, file_id: str, position_ms: int, duration_ms: int, title: str) -> None:
+        if not self.client:
+            raise RuntimeError(SUPABASE_CLIENT_NOT_INITIALIZED)
+        self.client.table("watch_progress").upsert({
+            "user_email": email, "file_id": file_id, "title": title,
+            "position_ms": position_ms, "duration_ms": duration_ms,
+            "updated_at": datetime.now(UTC).isoformat(),
+        }, on_conflict="user_email,file_id").execute()
+
+    def delete_progress(self, email: str, file_id: str) -> None:
+        if not self.client:
+            raise RuntimeError(SUPABASE_CLIENT_NOT_INITIALIZED)
+        self.client.table("watch_progress").delete().eq("user_email", email).eq("file_id", file_id).execute()
+
     def set_user_folder_id(self, email: str, folder_id: str) -> bool:
         """Remember the PikPak folder that holds this person's downloads."""
         if not self.client:
