@@ -12,6 +12,10 @@ WEBDAV_GROUPS = {
 }
 PLANET_NAMES = [name for names in WEBDAV_GROUPS.values() for name in names]
 
+# Owner's order (20 Dec 2026): Sun is never replaced. Parents (no time limit) keep one
+# login that always works; only the other nine are refreshed.
+PERMANENT_LOGINS = {"Sun"}
+
 
 def webdav_group(access_ends_at, joined_at) -> str:
     """Group for a member: no time limit is "no-limit", else by the day they joined."""

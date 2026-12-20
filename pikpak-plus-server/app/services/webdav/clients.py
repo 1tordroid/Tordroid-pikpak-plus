@@ -7,7 +7,7 @@ from typing import Any
 from app.core.config import AppConfig
 from app.utils.time_utils import normalize_utc_iso, to_utc_iso
 
-from .constants import PLANET_EMOJIS, PLANET_NAMES, WEBDAV_GROUPS
+from .constants import PERMANENT_LOGINS, PLANET_EMOJIS, PLANET_NAMES, WEBDAV_GROUPS
 
 logger = logging.getLogger(__name__)
 
@@ -59,13 +59,17 @@ class ClientManager:
                     "clients": [],
                 }
 
-            # Clean up old clients first
+            # Clean up old clients first (permanent ones are kept)
             await self.cleanup_expired_clients()
+            kept = await self._permanent_apps()
 
             created_clients = []
             server_url = "https://dav.mypikpak.com"
 
             for planet_name in PLANET_NAMES:
+                if planet_name in kept:
+                    created_clients.append(self._client_from_app(planet_name, kept[planet_name], server_url))
+                    continue
                 client_info = await self._create_client(planet_name, server_url)
                 if client_info:
                     created_clients.append(client_info)
@@ -144,12 +148,34 @@ class ClientManager:
             logger.error(f"Failed to create WebDAV client for {planet_name}: {e}")
             return None
 
+    async def _permanent_apps(self) -> dict[str, dict[str, Any]]:
+        """Permanent logins that still exist at PikPak, by name."""
+        result = await self.pikpak_service.get_webdav_applications()
+        return {a.get("application_name"): a for a in result.get("applications", [])
+                if a.get("application_name") in PERMANENT_LOGINS and a.get("username") and a.get("password")}
+
+    def _client_from_app(self, planet_name: str, app: dict[str, Any], server_url: str) -> dict[str, Any]:
+        return {
+            "planetName": planet_name,
+            "planetEmoji": PLANET_EMOJIS.get(planet_name, "🪐"),
+            "username": app["username"],
+            "password": app["password"],
+            "serverUrl": server_url,
+            "createdAt": normalize_utc_iso(app.get("created_at")) if app.get("created_at") else to_utc_iso(datetime.now(UTC)),
+            "expiresAt": None,
+            "ttlHours": None,
+            "readOnly": True,
+            "permanent": True,
+        }
+
     async def rotate_group(self, group: str) -> int:
         """
         Replace only one group's logins (used when a member of that group runs out of time).
         Other groups keep theirs. Returns how many new logins were made.
         """
-        names = WEBDAV_GROUPS[group]
+        names = [n for n in WEBDAV_GROUPS[group] if n not in PERMANENT_LOGINS]
+        if not names:
+            return 0
         current = (self._get_cached_clients() or {}).get("clients", [])
         if not current:
             # We no longer know the old logins, so replace them all (PikPak allows only 10)
@@ -190,6 +216,8 @@ class ClientManager:
             deleted_count = 0
 
             for app in applications:
+                if app.get("application_name") in PERMANENT_LOGINS:
+                    continue
                 try:
                     username = app.get("username", "")
                     password = app.get("password", "")
