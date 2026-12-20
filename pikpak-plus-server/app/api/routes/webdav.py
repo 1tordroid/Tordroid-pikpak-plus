@@ -11,9 +11,10 @@ from app.api.utils.async_helpers import run_async
 from app.api.utils.dependencies import (
     get_cache_manager,
     get_pikpak_service,
+    get_supabase_service,
     get_webdav_manager,
 )
-from app.core.auth import require_admin, require_auth
+from app.core.auth import get_current_user, require_admin, require_auth
 from app.core.config import AppConfig
 from app.utils.time_utils import normalize_utc_iso, to_utc_iso
 from app.utils.validators import get_json_body, sanitize_identifier
@@ -197,6 +198,23 @@ def modify_webdav_application():
     return run_async(_async_modify_webdav_application())
 
 
+def _clients_for_member(clients: list) -> list:
+    """Admins see every login; everyone else only their own group's logins."""
+    from app.services.user_service import UserService
+    from app.services.webdav.constants import WEBDAV_GROUPS, webdav_group
+
+    user = get_current_user() or {}
+    if user.get("is_admin"):
+        return clients
+    record = get_supabase_service().get_user_by_email(user.get("email", ""))
+    if not record:
+        return []
+    joined = record.get("created_at")
+    joined_at = joined if isinstance(joined, datetime) else datetime.fromisoformat(str(joined).replace("Z", "+00:00")) if joined else datetime.now(UTC)
+    names = WEBDAV_GROUPS[webdav_group(UserService.access_ends_at(record), joined_at)]
+    return [c for c in clients if c.get("planetName") in names]
+
+
 @bp.route("/webdav/active-clients", methods=["GET"])
 @require_auth
 def get_active_webdav_clients():
@@ -267,6 +285,7 @@ def get_active_webdav_clients():
                 },
             }
 
+            simple_result["clients"] = _clients_for_member(simple_result["clients"])
             # logger.info(f"Final response structure: {simple_result}")
             logger.debug(f"Clients count: {len(simple_result.get('clients', []))}")
 

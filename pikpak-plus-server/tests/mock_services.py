@@ -754,11 +754,9 @@ class MockWebDAVManager:
             "available": True,
             "message": "WebDAV clients active",
             "clients": [
-                {
-                    "username": "dav_user_mercury",
-                    "name": "Mercury Client",
-                    "created_at": datetime.now(UTC).isoformat(),
-                }
+                {"planetName": name, "username": f"dav_user_{name.lower()}", "password": "pw",
+                 "created_at": datetime.now(UTC).isoformat()}
+                for name in ("Mercury", "Mars", "Uranus", "Sun")
             ],
         }
 
@@ -767,3 +765,6 @@ class MockWebDAVManager:
 
     async def cleanup_expired_clients(self) -> int:
         return 0
+
+    async def rotate_group(self, group: str) -> int:
+        return 3

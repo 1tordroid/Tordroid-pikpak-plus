@@ -17,6 +17,10 @@ beat_schedule = {
         'task': 'app.tasks.jobs.invite_tidy_job.tidy_invite_codes',
         'schedule': crontab(hour=3, minute=0),
     },
+    'webdav-ended-groups': {
+        'task': 'app.tasks.jobs.webdav_job.replace_ended_groups',
+        'schedule': timedelta(minutes=5),
+    },
     'webdav-generation': {
         'task': 'app.tasks.jobs.webdav_job.scheduled_webdav_generation',
         'schedule': timedelta(hours=AppConfig.WEBDAV_GENERATION_INTERVAL_HOURS),

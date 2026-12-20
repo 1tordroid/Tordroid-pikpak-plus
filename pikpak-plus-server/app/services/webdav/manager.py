@@ -45,7 +45,7 @@ class WebDAVManager:
 
     async def create_daily_webdav_clients(self) -> dict[str, Any]:
         """
-        Create 8 WebDAV clients with planet names, delete old ones
+        Create the 10 WebDAV logins (all groups), delete old ones
 
         Returns:
             dict: Result with created clients or error message
@@ -69,3 +69,7 @@ class WebDAVManager:
             dict: Active clients or message if none available
         """
         return await self.client_manager.get_active_clients()
+
+    async def rotate_group(self, group: str) -> int:
+        """Replace one family group's WebDAV logins; the others keep theirs."""
+        return await self.client_manager.rotate_group(group)

@@ -7,7 +7,7 @@ from typing import Any
 from app.core.config import AppConfig
 from app.utils.time_utils import normalize_utc_iso, to_utc_iso
 
-from .constants import PLANET_EMOJIS, PLANET_NAMES
+from .constants import PLANET_EMOJIS, PLANET_NAMES, WEBDAV_GROUPS
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,7 @@ class ClientManager:
 
     async def create_daily_webdav_clients(self) -> dict[str, Any]:
         """
-        Create 8 WebDAV clients with planet names, delete old ones
+        Create the 10 WebDAV logins (all groups), delete old ones
 
         Returns:
             dict: Result with created clients or error message
@@ -65,66 +65,10 @@ class ClientManager:
             created_clients = []
             server_url = "https://dav.mypikpak.com"
 
-            # Create 8 clients with planet names
             for planet_name in PLANET_NAMES:
-                try:
-                    # Create WebDAV application
-                    result = await self.pikpak_service.create_webdav_application(
-                        planet_name
-                    )
-
-                    # Extract credentials from result
-                    username = result.get("username", "")
-                    password = result.get("password", "")
-
-                    # Clients must be read-only; never hand out a writable one
-                    try:
-                        read_only_result = (
-                            await self.pikpak_service.modify_webdav_application(
-                                username, password, {"read_only": True}
-                            )
-                        )
-                        logger.info(
-                            f"Set WebDAV client {planet_name} as read-only: {read_only_result}"
-                        )
-                    except Exception as e:  # noqa: BLE001
-                        logger.error(
-                            f"Failed to set read-only for {planet_name}, deleting client: {e}"
-                        )
-                        try:
-                            await self.pikpak_service.delete_webdav_application(
-                                username, password
-                            )
-                        except Exception as delete_error:  # noqa: BLE001
-                            logger.error(
-                                f"Failed to delete writable WebDAV client {planet_name}: {delete_error}"
-                            )
-                        continue
-
-                    # Build client info
-                    created_at = datetime.now(UTC)
-                    expires_at = created_at + timedelta(hours=self.ttl_hours)
-
-                    client_info = {
-                        "planetName": planet_name,
-                        "planetEmoji": PLANET_EMOJIS.get(planet_name, "🪐"),
-                        "username": username,
-                        "password": password,
-                        "serverUrl": server_url,
-                        "createdAt": to_utc_iso(created_at),
-                        "expiresAt": to_utc_iso(expires_at),
-                        "ttlHours": self.ttl_hours,
-                        "readOnly": True,  # Mark as read-only in client info
-                    }
-
+                client_info = await self._create_client(planet_name, server_url)
+                if client_info:
                     created_clients.append(client_info)
-                    logger.info(f"Created WebDAV client: {planet_name}")
-
-                except Exception as e:  # noqa: BLE001
-                    logger.error(
-                        f"Failed to create WebDAV client for {planet_name}: {e}"
-                    )
-                    continue
 
             # Store active clients and timestamp
             self.active_clients = created_clients
@@ -160,6 +104,74 @@ class ClientManager:
         except Exception as e:  # noqa: BLE001
             logger.error(f"Failed to create daily WebDAV clients: {e}")
             return {"success": False, "message": f"Error: {e!s}", "clients": []}
+
+    async def _create_client(self, planet_name: str, server_url: str = "https://dav.mypikpak.com") -> dict[str, Any] | None:
+        """Create one read-only WebDAV login; None if PikPak refused or it could not be made read-only."""
+        try:
+            result = await self.pikpak_service.create_webdav_application(planet_name)
+            username = result.get("username", "")
+            password = result.get("password", "")
+
+            # Clients must be read-only; never hand out a writable one
+            try:
+                read_only_result = await self.pikpak_service.modify_webdav_application(
+                    username, password, {"read_only": True}
+                )
+                logger.info(f"Set WebDAV client {planet_name} as read-only: {read_only_result}")
+            except Exception as e:  # noqa: BLE001
+                logger.error(f"Failed to set read-only for {planet_name}, deleting client: {e}")
+                try:
+                    await self.pikpak_service.delete_webdav_application(username, password)
+                except Exception as delete_error:  # noqa: BLE001
+                    logger.error(f"Failed to delete writable WebDAV client {planet_name}: {delete_error}")
+                return None
+
+            created_at = datetime.now(UTC)
+            expires_at = created_at + timedelta(hours=self.ttl_hours)
+            logger.info(f"Created WebDAV client: {planet_name}")
+            return {
+                "planetName": planet_name,
+                "planetEmoji": PLANET_EMOJIS.get(planet_name, "🪐"),
+                "username": username,
+                "password": password,
+                "serverUrl": server_url,
+                "createdAt": to_utc_iso(created_at),
+                "expiresAt": to_utc_iso(expires_at),
+                "ttlHours": self.ttl_hours,
+                "readOnly": True,
+            }
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"Failed to create WebDAV client for {planet_name}: {e}")
+            return None
+
+    async def rotate_group(self, group: str) -> int:
+        """
+        Replace only one group's logins (used when a member of that group runs out of time).
+        Other groups keep theirs. Returns how many new logins were made.
+        """
+        names = WEBDAV_GROUPS[group]
+        current = (self._get_cached_clients() or {}).get("clients", [])
+        if not current:
+            # We no longer know the old logins, so replace them all (PikPak allows only 10)
+            result = await self.create_daily_webdav_clients()
+            return len(result.get("clients", []))
+        for client in current:
+            if client.get("planetName") in names and client.get("username") and client.get("password"):
+                try:
+                    await self.pikpak_service.delete_webdav_application(client["username"], client["password"])
+                except Exception as e:  # noqa: BLE001
+                    logger.error(f"Failed to delete WebDAV client {client.get('planetName')}: {e}")
+        kept = [c for c in current if c.get("planetName") not in names]
+        fresh = [c for c in [await self._create_client(n) for n in names] if c]
+        self.active_clients = sorted(kept + fresh, key=lambda c: PLANET_NAMES.index(c["planetName"]) if c.get("planetName") in PLANET_NAMES else 99)
+        if self.cache_manager:
+            self.cache_manager.set(
+                "webdav_active_clients",
+                {"available": True, "message": f"{len(self.active_clients)} active clients", "clients": self.active_clients},
+                ttl=AppConfig.WEBDAV_GENERATION_INTERVAL_HOURS * 3600,
+            )
+        logger.info(f"Replaced WebDAV group {group}: {len(fresh)} new logins")
+        return len(fresh)
 
     async def cleanup_expired_clients(self) -> int:
         """

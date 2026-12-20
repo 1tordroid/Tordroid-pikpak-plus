@@ -216,3 +216,35 @@ def test_get_active_clients_signed_in(test_client, auth_headers):
     assert "clients" in data
     assert "refresh_info" in data
     assert len(data["clients"]) >= 1
+
+
+def test_member_sees_only_their_group(test_client, auth_headers, admin_headers):
+    """Each member gets only their group's logins; the admin sees them all."""
+    member = test_client.get("/webdav/active-clients", headers=auth_headers,
+                             environ_overrides={"REMOTE_ADDR": "203.0.113.99"}).get_json()
+    names = {c["planetName"] for c in member["clients"]}
+    assert len(names) == 1 and names <= {"Mercury", "Mars", "Uranus", "Sun"}
+    admin = test_client.get("/webdav/active-clients", headers=admin_headers,
+                            environ_overrides={"REMOTE_ADDR": "203.0.113.99"}).get_json()
+    assert {c["planetName"] for c in admin["clients"]} == {"Mercury", "Mars", "Uranus", "Sun"}
+
+
+def test_webdav_groups():
+    from datetime import UTC, datetime
+
+    from app.services.webdav.constants import PLANET_NAMES, WEBDAV_GROUPS, webdav_group
+    from app.tasks.jobs.webdav_job import groups_to_replace
+
+    assert len(PLANET_NAMES) == 10  # PikPak allows 10 WebDAV logins
+    end = datetime(2027, 1, 25, tzinfo=UTC)
+    assert webdav_group(None, end) == "no-limit"
+    assert webdav_group(end, datetime(2026, 12, 3, tzinfo=UTC)) == "days-1-10"
+    assert webdav_group(end, datetime(2026, 12, 15, tzinfo=UTC)) == "days-11-20"
+    assert webdav_group(end, datetime(2026, 12, 31, tzinfo=UTC)) == "days-21-31"
+    assert all(len(v) == 3 for k, v in WEBDAV_GROUPS.items() if k != "no-limit")
+    ended = [
+        {"email": "a", "created_at": "2026-12-03T10:00:00+00:00", "access_expires_at": "2027-01-02T10:00:00+00:00"},
+        {"email": "b", "created_at": "2026-12-05T10:00:00Z", "access_expires_at": "2027-01-04T10:00:00Z"},
+        {"email": "c", "created_at": "2026-12-28T10:00:00Z", "access_expires_at": "2027-01-27T10:00:00Z"},
+    ]
+    assert groups_to_replace(ended) == {"days-1-10", "days-21-31"}

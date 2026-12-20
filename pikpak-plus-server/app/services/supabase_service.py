@@ -908,6 +908,17 @@ class SupabaseService:
             .execute()
         return True
 
+    def users_access_ended_between(self, start: str, end: str) -> list[dict[str, Any]]:
+        """Members whose access ended in (start, end], with when they joined."""
+        if not self.client:
+            raise RuntimeError(SUPABASE_CLIENT_NOT_INITIALIZED)
+        result = self.client.table("users") \
+            .select("email, created_at, access_expires_at") \
+            .gt("access_expires_at", start) \
+            .lte("access_expires_at", end) \
+            .execute()
+        return result.data or []
+
     # Watch position per person
 
     def list_progress(self, email: str, limit: int = 20) -> list[dict[str, Any]]:

@@ -21,7 +21,7 @@ x-server-env: &server-env
   QUOTA_CACHE_TTL_SECONDS: ${QUOTA_CACHE_TTL_SECONDS:-10800}
   VIP_INFO_CACHE_TTL_SECONDS: ${VIP_INFO_CACHE_TTL_SECONDS:-604800}
   DEFAULT_PAGE_SIZE: ${DEFAULT_PAGE_SIZE:-25}
-  WEBDAV_GENERATION_INTERVAL_HOURS: ${WEBDAV_GENERATION_INTERVAL_HOURS:-24}
+  WEBDAV_GENERATION_INTERVAL_HOURS: ${WEBDAV_GENERATION_INTERVAL_HOURS:-168}
   # At least 32 characters; a shorter value is ignored and the server falls
   # back to a secret stored inside its container (sign-ins end on recreate)
   JWT_SECRET_KEY: ${JWT_SECRET_KEY}

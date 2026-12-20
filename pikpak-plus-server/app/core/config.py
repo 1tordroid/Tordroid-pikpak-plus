@@ -134,7 +134,7 @@ class AppConfig:
 
     # WebDAV Generation Configuration
     WEBDAV_GENERATION_INTERVAL_HOURS = int(
-        os.getenv("WEBDAV_GENERATION_INTERVAL_HOURS", "24")
+        os.getenv("WEBDAV_GENERATION_INTERVAL_HOURS", "168")
     )
 
     # Authentication Configuration
