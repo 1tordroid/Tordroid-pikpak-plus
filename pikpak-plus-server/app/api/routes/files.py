@@ -9,6 +9,7 @@ from app.api.utils.dependencies import get_cache_manager, get_pikpak_service, ge
 from app.core.auth import get_current_user, require_auth
 from app.services.catalog import build_catalog, walk_videos
 from app.services.family_files import ensure_user_folder, file_in_folder, public_item
+from app.services.subtitles import find_subtitles
 from app.utils.validators import sanitize_identifier
 
 logger = logging.getLogger(__name__)
@@ -125,6 +126,32 @@ def get_catalog():
             return jsonify({"error": "Failed to load your files"}), 500
 
     return run_async(_async_catalog())
+
+
+@bp.route("/subtitles/<file_id>", methods=["GET"])
+@require_auth
+def get_subtitles(file_id: str):
+    """Subtitles for one of the person's own videos, from the OpenSubtitles Stremio add-on"""
+
+    async def _async_subtitles():
+        ctx, err = _my_folder_context()
+        if err:
+            return err
+        email, pikpak_service, supabase_service = ctx
+        ok, clean_id, msg = sanitize_identifier(file_id, "file_id")
+        if not ok:
+            return jsonify({"error": "Invalid identifier", "message": msg}), 400
+        try:
+            root_id = await ensure_user_folder(pikpak_service, supabase_service, email)
+            info = await file_in_folder(pikpak_service, clean_id, root_id)
+            if not info:
+                return jsonify({"error": "Not found", "message": "That file is not in your files"}), 404
+            return jsonify(await find_subtitles(pikpak_service, get_cache_manager(), info, root_id)), 200
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"Failed to find subtitles for {file_id} ({email}): {e}")
+            return jsonify({"error": "Failed to find subtitles"}), 500
+
+    return run_async(_async_subtitles())
 
 
 @bp.route("/my-files/<file_id>", methods=["DELETE"])
