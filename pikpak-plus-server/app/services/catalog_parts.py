@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 IMDB_ID = re.compile(r"tt[0-9]{5,10}")
 SERIES_META = "https://v3-cinemeta.strem.io/meta/series/{imdb}.json"
+BIG_SERIES = 12
 WIKIDATA = "https://query.wikidata.org/sparql"
 # Film, feature film, animated film, animated feature, anime film, 3D film, TV film (not shorts, shows or plans)
 FILM_TYPES = {"Q11424", "Q24869", "Q202866", "Q29168811", "Q20650540", "Q229390", "Q506240"}
@@ -180,8 +181,25 @@ def _pick_films(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return {"series": best["series"], "films": [{k: f[k] for k in ("title", "year", "imdb_id")} for f in films]}
 
 
+def _stem(title: str) -> str:
+    """"Iron Man 3" and "Iron Man: Armored" both start from "iron man"."""
+    name = re.split(r"[:\u2013-] |:", title)[0].lower().strip()
+    return re.sub(r"^the |\s+(\d+|[ivx]+)$", "", name).strip()
+
+
+def narrow(found: dict[str, Any], imdb: str) -> dict[str, Any]:
+    """A universe of dozens of films helps nobody: keep the same-named ones, else the nearest few."""
+    films = found["films"]
+    at = next((i for i, f in enumerate(films) if f["imdb_id"] == imdb), None)
+    if len(films) <= BIG_SERIES or at is None:
+        return found
+    stem = _stem(films[at]["title"])
+    same = [f for f in films if _stem(f["title"]) == stem]
+    return {**found, "films": same if len(same) > 1 else films[max(0, at - 3):at + 4]}
+
+
 async def _film_series(cache, imdb: str) -> dict[str, Any]:
-    key = f"wikidata_films:{imdb}"
+    key = f"wikidata_films2:{imdb}"
     found = cache.get(key) if cache else None
     if found is not None:
         return found
@@ -189,7 +207,7 @@ async def _film_series(cache, imdb: str) -> dict[str, Any]:
         for link in _LINKS:
             res = await client.get(WIKIDATA, params={"query": _SPARQL % (imdb, link), "format": "json"})
             res.raise_for_status()
-            found = _pick_films(res.json()["results"]["bindings"])
+            found = narrow(_pick_films(res.json()["results"]["bindings"]), imdb)
             if found["films"]:
                 break
     if cache:

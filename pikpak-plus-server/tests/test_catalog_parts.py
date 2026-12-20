@@ -185,15 +185,34 @@ def test_next_films_in_order_with_own_file(home, memory_cache):
     ]}
     home.get(f"/catalog/movie/{FILM}/next")
     assert len(home.wikidata_calls) == 1 and home.wikidata_calls[0].headers["user-agent"] == "TordroidPlus/2"
-    assert memory_cache.get_ttl(f"wikidata_films:{FILM}") == 30 * 24 * 3600
+    assert memory_cache.get_ttl(f"wikidata_films2:{FILM}") == 30 * 24 * 3600
 
 
 def test_next_films_empty_or_down(home, memory_cache):
     home.wikidata_down = True
     res = home.get(f"/catalog/movie/{FILM}/next")
     assert res.status_code == 200 and res.get_json() == {"series": None, "films": []}
-    assert memory_cache.get(f"wikidata_films:{FILM}") is None
+    assert memory_cache.get(f"wikidata_films2:{FILM}") is None
     home.wikidata_down = False
     assert home.get(f"/catalog/movie/{FILM}/next").get_json() == {"series": None, "films": []}
-    assert memory_cache.get_ttl(f"wikidata_films:{FILM}") == 24 * 3600
+    assert memory_cache.get_ttl(f"wikidata_films2:{FILM}") == 24 * 3600
     assert len(home.wikidata_calls) == 3  # failed once, then series and follows/followed by
+
+
+def test_huge_series_is_narrowed():
+    from app.services.catalog_parts import narrow
+
+    names = ["Iron Man", "The Incredible Hulk", "Iron Man 2", "Thor", "Captain America: The First Avenger", "The Avengers", "Iron Man 3",
+             "Thor: The Dark World", "Guardians", "Avengers: Age of Ultron", "Ant-Man", "Doctor Strange", "Black Widow", "Eternals"]
+    found = {"series": "Universe", "films": [{"title": n, "year": 2008, "imdb_id": f"tt{i:07d}"} for i, n in enumerate(names)]}
+
+    def titles(i):
+        return [f["title"] for f in narrow(found, f"tt{i:07d}")["films"]]
+
+    assert titles(0) == titles(6) == ["Iron Man", "Iron Man 2", "Iron Man 3"]
+    assert titles(3) == ["Thor", "Thor: The Dark World"]
+    assert titles(5) == ["The Avengers", "Avengers: Age of Ultron"]
+    assert titles(11) == ["Guardians", "Avengers: Age of Ultron", "Ant-Man", "Doctor Strange", "Black Widow", "Eternals"]
+    small = {"series": "Toy Story", "films": found["films"][:4]}
+    assert narrow(small, "tt0000000") == small
+    assert narrow(found, "tt9999999") == found
