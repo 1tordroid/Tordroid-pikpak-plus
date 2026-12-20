@@ -8,6 +8,7 @@ from app.api.utils.async_helpers import run_async
 from app.api.utils.dependencies import get_cache_manager, get_pikpak_service, get_supabase_service
 from app.core.auth import get_current_user, require_auth
 from app.services.catalog import build_catalog, walk_videos
+from app.services.catalog_parts import IMDB_ID, add_counts, next_films, series_parts
 from app.services.family_files import ensure_user_folder, file_in_folder, public_item
 from app.services.subtitles import find_subtitles
 from app.utils.validators import sanitize_identifier
@@ -98,6 +99,22 @@ def list_my_files():
     return run_async(_async_list())
 
 
+async def _my_catalog(ctx) -> dict:
+    """The person's catalogue from a short per-person cache: Home opens often and the folder walk costs PikPak calls"""
+    email, pikpak_service, supabase_service = ctx
+    cache = get_cache_manager()
+    key = f"catalog:{email}"
+    cached = cache.get(key) if cache else None
+    if cached is not None:
+        return cached
+    root_id = await ensure_user_folder(pikpak_service, supabase_service, email)
+    files = await walk_videos(pikpak_service, root_id)
+    result, complete = await build_catalog(files, cache)
+    if cache and complete:
+        cache.set(key, result, ttl=300)
+    return result
+
+
 @bp.route("/catalog", methods=["GET"])
 @require_auth
 def get_catalog():
@@ -107,25 +124,57 @@ def get_catalog():
         ctx, err = _my_folder_context()
         if err:
             return err
-        email, pikpak_service, supabase_service = ctx
-        cache = get_cache_manager()
-        key = f"catalog:{email}"
-        # Short per-person cache: Home opens often and the folder walk costs PikPak calls
-        cached = cache.get(key) if cache else None
-        if cached is not None:
-            return jsonify(cached), 200
         try:
-            root_id = await ensure_user_folder(pikpak_service, supabase_service, email)
-            files = await walk_videos(pikpak_service, root_id)
-            result, complete = await build_catalog(files, cache)
-            if cache and complete:
-                cache.set(key, result, ttl=300)
-            return jsonify(result), 200
+            return jsonify(add_counts(await _my_catalog(ctx), get_cache_manager())), 200
         except Exception as e:  # noqa: BLE001
-            logger.error(f"Failed to build the catalogue for {email}: {e}")
+            logger.error(f"Failed to build the catalogue for {ctx[0]}: {e}")
             return jsonify({"error": "Failed to load your files"}), 500
 
     return run_async(_async_catalog())
+
+
+@bp.route("/catalog/series/<imdb_id>", methods=["GET"])
+@require_auth
+def get_catalog_series(imdb_id: str):
+    """All episodes of a show the person has: have, missing or upcoming, and watched"""
+
+    async def _async_series():
+        ctx, err = _my_folder_context()
+        if err:
+            return err
+        email, _, supabase_service = ctx
+        if not IMDB_ID.fullmatch(imdb_id):
+            return jsonify({"error": "Invalid identifier", "message": "Not an IMDb id"}), 400
+        try:
+            result = await series_parts(imdb_id, await _my_catalog(ctx), email, supabase_service, get_cache_manager())
+            if result is None:
+                return jsonify({"error": "Not found", "message": "That show is not in your files"}), 404
+            return jsonify(result), 200
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"Failed to load the episodes of {imdb_id} for {email}: {e}")
+            return jsonify({"error": "Failed to load the episodes"}), 500
+
+    return run_async(_async_series())
+
+
+@bp.route("/catalog/movie/<imdb_id>/next", methods=["GET"])
+@require_auth
+def get_catalog_next_films(imdb_id: str):
+    """Other films of the same series, and which of them the person has"""
+
+    async def _async_next():
+        ctx, err = _my_folder_context()
+        if err:
+            return err
+        if not IMDB_ID.fullmatch(imdb_id):
+            return jsonify({"error": "Invalid identifier", "message": "Not an IMDb id"}), 400
+        try:
+            return jsonify(await next_films(imdb_id, await _my_catalog(ctx), get_cache_manager())), 200
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"No film series for {imdb_id}: {e!r}")
+            return jsonify({"series": None, "films": []}), 200
+
+    return run_async(_async_next())
 
 
 @bp.route("/subtitles/<file_id>", methods=["GET"])

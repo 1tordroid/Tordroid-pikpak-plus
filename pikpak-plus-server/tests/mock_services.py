@@ -6,6 +6,7 @@ MockPikPakService, and MockWebDAVManager without any external network calls.
 
 from __future__ import annotations
 
+import copy
 import json
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
@@ -244,9 +245,24 @@ class MemorySupabaseService:
         email_clean = user_email.strip().lower()
         tasks = [a for a in self.actions if a.get("user_email") == email_clean]
         return {
-            "data": tasks[offset : offset + limit],
+            "data": copy.deepcopy(tasks[offset : offset + limit]),  # like rows read from the database
             "count": len(tasks),
         }
+
+    def update_task_statuses(self, pikpak_tasks: list) -> int:
+        live, count = {t["id"]: t for t in pikpak_tasks}, 0
+        for a in self.actions:
+            info = (a["data"].get("task") or {}).get("task") or {}
+            if info.get("id") in live:
+                fields = ("phase", "progress", "message", "file_id", "file_size")
+                info.update({k: live[info["id"]].get(k) for k in fields})
+                count += 1
+        return count
+
+    def update_user_task_data(self, email: str, task_id: int, data: dict[str, Any]) -> None:
+        for a in self.actions:
+            if a["id"] == task_id and a["user_email"] == email.strip().lower():
+                a["data"] = data
 
     def get_task_by_id(self, task_id: int) -> dict[str, Any] | None:
         for a in self.actions:
@@ -478,7 +494,9 @@ class MemoryRedisClient:
     def get(self, key: str) -> str | None:
         return self._data.get(key)
 
-    def set(self, key: str, value: Any, ex: int | None = None) -> bool:
+    def set(self, key: str, value: Any, ex: int | None = None, nx: bool = False) -> bool | None:
+        if nx and key in self._data:
+            return None
         self._data[key] = str(value)
         if ex is not None:
             self._ttls[key] = ex
@@ -607,7 +625,13 @@ class MockPikPakService:
             }
         }
 
-    async def delete_task(self, task_id: str) -> bool:
+    async def get_offline_tasks(self, max_retries: int = 3) -> dict[str, Any]:
+        return {"tasks": []}
+
+    async def retry_task(self, task_id: str) -> dict[str, Any]:
+        return {}
+
+    async def delete_task(self, task_id: str, delete_files: bool = False) -> bool:
         return True
 
     async def delete_file_forever(self, file_id: str) -> bool:

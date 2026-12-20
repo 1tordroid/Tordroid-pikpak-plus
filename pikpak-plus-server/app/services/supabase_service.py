@@ -410,6 +410,7 @@ class SupabaseService:
                         'phase': pikpak_task.get('phase'),
                         'progress': pikpak_task.get('progress'),
                         'message': pikpak_task.get('message'),
+                        'file_id': pikpak_task.get('file_id') or task_info.get('file_id'),
                         'file_size': pikpak_task.get('file_size'),
                         'updated_time': pikpak_task.get('updated_time'),
                     })
@@ -446,6 +447,13 @@ class SupabaseService:
             else:
                 logger.error(f"Failed to update task statuses: {e}")
             raise
+
+    def update_user_task_data(self, email: str, task_id: int, data: dict[str, Any]) -> None:
+        """Replace the stored data of one of the person's own tasks"""
+        if not self.client:
+            raise RuntimeError(SUPABASE_CLIENT_NOT_INITIALIZED)
+        self.client.table("public_actions").update({"data": data}) \
+            .eq("id", task_id).eq("action", "add").eq("user_email", email.strip().lower()).execute()
 
     def count_tasks_added_since(self, since_time: str) -> int:
         """

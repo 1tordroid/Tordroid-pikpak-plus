@@ -3,7 +3,7 @@
 import logging
 
 from flask import Blueprint, jsonify, request
-from PikPakAPI import PikpakInsufficientStorageError
+from PikPakAPI import PikpakInsufficientStorageError, PikpakNotFoundError
 
 from app.services.family_files import ensure_user_folder
 from app.api.utils.async_helpers import run_async
@@ -15,6 +15,14 @@ from app.api.utils.dependencies import (
 from app.core.auth import get_current_user, require_auth
 from app.core.config import AppConfig
 from app.services import WhatsLinkService
+from app.services.live_tasks import (
+    FAILED,
+    LIVE_KEY,
+    UNFINISHED,
+    current_phase,
+    overlay_live,
+    task_info,
+)
 from app.services.user_service import UserService
 from app.utils.common import extract_e2dk_hash, extract_magnet_hash, validate_link
 from app.utils.validators import get_json_body, validate_pagination
@@ -193,6 +201,11 @@ def get_tasks():
         # Fetch user-specific tasks
         supabase_service = get_supabase_service()
         data = supabase_service.get_user_tasks(user_email, offset, limit)
+        run_async(
+            overlay_live(
+                data["data"], get_pikpak_service(), get_cache_manager(), supabase_service
+            )
+        )
 
         result = {
             "data": data["data"],
@@ -325,6 +338,109 @@ def delete_tasks_bulk():
         ), 500
 
 
+def _own_task(supabase_service, user_email: str, task_id: int) -> dict | None:
+    """The task row if it belongs to this person, else None"""
+    task = supabase_service.get_task_by_id(task_id)
+    owner = ((task or {}).get("user_email") or "").strip().lower()
+    return task if task and owner == user_email.strip().lower() else None
+
+
+async def _cancel_at_pikpak(info: dict) -> None:
+    """Stop an unfinished download and drop its partial files; finished files are never touched"""
+    pikpak_service = get_pikpak_service()
+    # The stored phase can be 15 minutes old, so ask PikPak before deleting any files
+    phase, known = await current_phase(info, pikpak_service)
+    if not known or phase not in (*UNFINISHED, FAILED):
+        return
+    try:
+        await pikpak_service.delete_task(info["id"], delete_files=True)
+    except PikpakNotFoundError:
+        logger.info(f"Task {info['id']} is already gone at PikPak")
+
+
+@bp.route("/tasks/<int:task_id>/retry", methods=["POST"])
+@require_auth
+def retry_task(task_id: int):
+    """Start one of the person's failed downloads again, keeping its row"""
+
+    async def _async_retry():
+        user_email = get_current_user()["email"]
+        supabase_service = get_supabase_service()
+        pikpak_service = get_pikpak_service()
+        if not supabase_service or not pikpak_service:
+            return jsonify({"error": "Service unavailable"}), 503
+        if UserService(supabase_service).is_user_blocked(user_email):
+            return jsonify(
+                {
+                    "error": "Account blocked",
+                    "message": "Your account has been blocked. You cannot perform this action.",
+                }
+            ), 403
+
+        try:
+            row = _own_task(supabase_service, user_email, task_id)
+            if not row:
+                return jsonify({"error": "Task not found"}), 404
+            info, data = task_info(row), row["data"]
+            phase, known = await current_phase(info, pikpak_service)
+            if phase != FAILED:
+                return jsonify(
+                    {
+                        "error": "Not a failed download",
+                        "message": "Only a failed download can be tried again.",
+                    }
+                ), 409
+
+            result = {}
+            if known:
+                try:
+                    result = await pikpak_service.retry_task(info["id"]) or {}
+                except PikpakNotFoundError:
+                    known = False
+            if known:
+                restarted = {"phase": "PHASE_TYPE_PENDING", "progress": 0, "message": ""}
+                new_task = {
+                    **data["task"],
+                    "task": {**info, **restarted, **(result.get("task") or {})},
+                }
+            else:
+                # PikPak forgot the task: add the original link again
+                folder_id = await ensure_user_folder(
+                    pikpak_service, supabase_service, user_email
+                )
+                new_task = await pikpak_service.add_download(
+                    data["url"], parent_id=folder_id
+                )
+            supabase_service.update_user_task_data(
+                user_email, task_id, {**data, "task": new_task}
+            )
+        except PikpakInsufficientStorageError as e:
+            return jsonify(
+                {
+                    "error": "PikPak storage is full. Delete some of your files in My Files, or ask Tordroid.",
+                    "message": str(e),
+                    "code": "STORAGE_FULL",
+                }
+            ), 507
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"Failed to retry task {task_id}: {e}")
+            return jsonify(
+                {
+                    "error": "Could not retry the download",
+                    "message": "PikPak did not answer. Please try again in a minute.",
+                }
+            ), 502
+
+        cache_manager = get_cache_manager()
+        if cache_manager:
+            cache_manager.invalidate_tasks()
+            # The cached live list still says this task failed
+            cache_manager.set(LIVE_KEY, {}, 1)
+        return jsonify({"message": "Download started again", "task": new_task}), 200
+
+    return run_async(_async_retry())
+
+
 @bp.route("/tasks/<int:task_id>", methods=["DELETE"])
 @require_auth
 def delete_task_by_id(task_id: int):
@@ -350,6 +466,21 @@ def delete_task_by_id(task_id: int):
                     "message": "Your account has been blocked. You cannot perform this action.",
                 }
             ), 403
+
+        task = _own_task(supabase_service, user_email, task_id)
+        info = task_info(task)
+        if info.get("id") and info.get("phase") in (*UNFINISHED, FAILED):
+            try:
+                run_async(_cancel_at_pikpak(info))
+            except Exception as e:  # noqa: BLE001
+                # Keep the row: without it nobody could stop the download any more
+                logger.error(f"Failed to cancel task {task_id} at PikPak: {e}")
+                return jsonify(
+                    {
+                        "error": "Could not cancel the download",
+                        "message": "PikPak did not answer. Please try again in a minute.",
+                    }
+                ), 502
 
         deleted_count = supabase_service.delete_user_tasks_bulk(user_email, [task_id])
         if deleted_count == 0:

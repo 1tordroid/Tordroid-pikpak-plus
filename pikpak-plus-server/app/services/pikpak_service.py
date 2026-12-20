@@ -650,7 +650,7 @@ class PikPakService:
 
         return await self._execute_with_retry(_do_modify)
 
-    async def get_offline_tasks(self) -> dict:
+    async def get_offline_tasks(self, max_retries: int = 3) -> dict:
         """Get all offline download tasks from PikPak"""
         client = self._get_client()
 
@@ -670,7 +670,16 @@ class PikPakService:
             )
             return result
 
-        return await self._execute_with_retry(_do_get_tasks)
+        return await self._execute_with_retry(_do_get_tasks, max_retries=max_retries)
+
+    async def retry_task(self, task_id: str) -> dict:
+        """Start a failed offline download again"""
+        client = self._get_client()
+
+        async def _do_retry():
+            return await client.offline_task_retry(task_id)
+
+        return await self._execute_with_retry(_do_retry)
 
     async def get_quota_info(self) -> dict:
         """Get storage quota information from PikPak"""
