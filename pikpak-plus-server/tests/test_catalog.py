@@ -101,9 +101,9 @@ def test_catalog_groups_posters_and_caches(test_client, mock_pikpak, memory_supa
     # Hits and misses are cached: a second load makes no calls
     test_client.get("/catalog", headers=user)
     assert len(calls) == first
-    assert memory_cache.get("cinemeta:movie:the matrix:1999")["imdb_id"] == "tt0133093"
-    assert memory_cache.get("cinemeta:movie:clip:") == {}
-    assert memory_cache.get_ttl("cinemeta:movie:clip:") == 24 * 3600
+    assert memory_cache.get("cinemeta2:movie:the matrix:1999")["imdb_id"] == "tt0133093"
+    assert memory_cache.get("cinemeta2:movie:clip:") == {}
+    assert memory_cache.get_ttl("cinemeta2:movie:clip:") == 24 * 3600
 
 
 def test_catalog_survives_cinemeta_down(test_client, mock_pikpak, memory_supabase, memory_cache, mock_api, monkeypatch):
@@ -116,7 +116,7 @@ def test_catalog_survives_cinemeta_down(test_client, mock_pikpak, memory_supabas
 
     data = test_client.get("/catalog", headers=user).get_json()
     assert data["movies"][0]["title"] == "Inception" and data["movies"][0]["poster"] is None
-    assert memory_cache.get("cinemeta:movie:inception:2010") is None  # not cached, retried next load
+    assert memory_cache.get("cinemeta2:movie:inception:2010") is None  # not cached, retried next load
 
 
 def test_catalog_caps_lookups(test_client, mock_pikpak, memory_supabase, mock_api, monkeypatch):
@@ -139,3 +139,21 @@ def test_catalog_caps_lookups(test_client, mock_pikpak, memory_supabase, mock_ap
 
 def test_catalog_requires_sign_in(test_client):
     assert test_client.get("/catalog").status_code == 401
+
+
+@pytest.mark.parametrize("kind, title, year, names, expected", [
+    # Real Cinemeta answers, 20 Dec 2026
+    ("movie", "Big Buck Bunny", 2008, [("Big Buck Massacre", "2026"), ("The Big Bunny", None)], None),
+    ("movie", "Big Buck Bunny", None, [("Big Buck Massacre", "2026"), ("The Big Bunny", None)], None),
+    ("movie", "KGF Chapter 2", 2022, [("K.G.F: Chapter 2", "2022"), ("John Wick: Chapter 2", "2017")], "K.G.F: Chapter 2"),
+    ("movie", "Avengers Endgame", None, [("Avengers: Endgame", "2019"), ("Rifftrax: Avengers: Endgame", "2020")], "Avengers: Endgame"),
+    ("movie", "Dune", 1984, [("Dune", "2021"), ("Dune: Part Two", "2024")], None),
+    ("movie", "Toy Story 2", None, [("Toy Story 3", "2010")], None),
+    ("movie", "Birds of Prey", 2020, [("Birds of Prey and the Fantabulous Emancipation", "2020")], "Birds of Prey and the Fantabulous Emancipation"),
+    ("series", "The Office", 2008, [("The Office", "2005-2013"), ("The Office", "2001-2003")], "The Office"),
+])
+def test_best_match(kind, title, year, names, expected):
+    from app.services.catalog import best_match
+
+    match = best_match([{"name": n, "releaseInfo": y} for n, y in names], kind, title, year)
+    assert (match or {}).get("name") == expected

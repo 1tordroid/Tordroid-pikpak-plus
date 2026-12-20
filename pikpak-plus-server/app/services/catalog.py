@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import unicodedata
+from difflib import SequenceMatcher
 from typing import Any
 from urllib.parse import quote
 
@@ -97,6 +99,32 @@ def _year_of(meta: dict[str, Any]) -> int | None:
     return int(m.group(0)) if m else None
 
 
+def _plain(title: str) -> str:
+    """Letters and digits only, so "K.G.F: Chapter 2" equals "KGF Chapter 2"."""
+    text = unicodedata.normalize("NFKD", title.replace("&", " and ")).casefold()
+    return "".join(c for c in text if c.isalnum())
+
+
+def best_match(metas: list[dict[str, Any]], kind: str, title: str, year: int | None) -> dict[str, Any] | None:
+    """The result that really is this title, or None: no poster beats a wrong one."""
+    want = _plain(title)
+    ranked = []
+    for pos, meta in enumerate(metas):
+        name, got = _plain(str(meta.get("name") or "")), _year_of(meta)
+        if not want or not name:
+            continue
+        gap = abs(got - year) if year and got else None
+        # A show's files may carry the episode's year, so only films are held to theirs
+        if kind == "movie" and gap is not None and gap > 1:
+            continue
+        longer_name = gap == 0 and min(len(want), len(name)) >= 4 and (name.startswith(want) or want.startswith(name))
+        likeness = 1.0 if name == want else SequenceMatcher(None, want, name).ratio()
+        same_number = re.findall(r"\d+", want) == re.findall(r"\d+", name)  # "Toy Story 2" is not "Toy Story 3"
+        if (likeness >= 0.85 and same_number) or longer_name:
+            ranked.append((name != want, gap if gap is not None else 1, -likeness, pos, meta))
+    return min(ranked, key=lambda r: r[:4])[4] if ranked else None
+
+
 async def _fetch(client: httpx.AsyncClient, kind: str, title: str, year: int | None) -> dict[str, Any] | None:
     """Best Cinemeta match ({} when none); None when Cinemeta could not be reached."""
     try:
@@ -106,9 +134,9 @@ async def _fetch(client: httpx.AsyncClient, kind: str, title: str, year: int | N
     except (httpx.HTTPError, ValueError) as e:
         logger.warning(f"Cinemeta lookup failed for {kind} {title!r}: {e}")
         return None
-    if not metas:
+    best = best_match(metas, kind, title, year)
+    if best is None:
         return {}
-    best = next((m for m in metas if year and _year_of(m) == year), metas[0])
     imdb = best.get("imdb_id") or best.get("id")
     return {
         "name": best.get("name"),
@@ -124,7 +152,7 @@ async def lookup_all(cache_manager, keys: set[tuple]) -> dict[tuple, dict[str, A
     found, todo = {}, []
     for key in sorted(keys, key=str):
         kind, title, year = key
-        cached = cache_manager.get(f"cinemeta:{kind}:{title.lower()}:{year or ''}") if cache_manager else None
+        cached = cache_manager.get(f"cinemeta2:{kind}:{title.lower()}:{year or ''}") if cache_manager else None
         if cached is not None:
             found[key] = cached
         else:
@@ -144,7 +172,7 @@ async def lookup_all(cache_manager, keys: set[tuple]) -> dict[tuple, dict[str, A
         if meta is None:
             continue  # Cinemeta down: do not cache, try again next time
         if cache_manager:
-            cache_manager.set(f"cinemeta:{kind}:{title.lower()}:{year or ''}", meta, HIT_TTL if meta else MISS_TTL)
+            cache_manager.set(f"cinemeta2:{kind}:{title.lower()}:{year or ''}", meta, HIT_TTL if meta else MISS_TTL)
         found[(kind, title, year)] = meta
     return found
 
