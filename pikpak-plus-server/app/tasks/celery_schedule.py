@@ -17,6 +17,10 @@ beat_schedule = {
         'task': 'app.tasks.jobs.invite_tidy_job.tidy_invite_codes',
         'schedule': crontab(hour=3, minute=0),
     },
+    'torrent-sites': {
+        'task': 'app.tasks.jobs.sites_job.check_sites',
+        'schedule': crontab(hour='4,16', minute=20),
+    },
     'webdav-ended-groups': {
         'task': 'app.tasks.jobs.webdav_job.replace_ended_groups',
         'schedule': timedelta(minutes=5),

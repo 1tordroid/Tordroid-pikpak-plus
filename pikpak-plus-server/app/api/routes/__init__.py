@@ -12,6 +12,7 @@ from app.api.routes import (
     progress,
     quota,
     shares,
+    sites,
     statistics,
     system,
     tasks,
@@ -33,6 +34,7 @@ api_bp.register_blueprint(webdav.bp, url_prefix='/')
 api_bp.register_blueprint(shares.bp, url_prefix='/')
 api_bp.register_blueprint(media.bp, url_prefix='/')
 api_bp.register_blueprint(progress.bp, url_prefix='/')
+api_bp.register_blueprint(sites.bp, url_prefix='/')
 api_bp.register_blueprint(system.bp, url_prefix='/')
 api_bp.register_blueprint(statistics.bp, url_prefix='/')
 api_bp.register_blueprint(health.bp, url_prefix='/')

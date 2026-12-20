@@ -224,3 +224,40 @@ def test_retry_refused_or_pikpak_down(test_client, auth_headers, memory_supabase
     cloud.error = RuntimeError("down")
     assert test_client.post(f"/tasks/{row['id']}/retry", headers=auth_headers).status_code == 502
     assert cloud.retried == cloud.added == []
+
+
+def _made(clock, seconds_ago):
+    from datetime import UTC, datetime
+    return datetime.fromtimestamp(clock.now - seconds_ago, UTC).isoformat()
+
+
+def test_stuck_at_99_is_reported(test_client, auth_headers, memory_supabase, cloud, clock):
+    _seed(memory_supabase)
+    made = _made(clock, 0)
+    cloud.tasks = [_task(progress=98, created_time=made)]
+    _get(test_client, auth_headers)
+    clock.tick(60)
+    cloud.tasks = [_task(progress=99, created_time=made)]
+    info = _get(test_client, auth_headers)
+    assert info["stalled_seconds"] == 0 and info["cached"] is False
+    clock.tick(900)
+    assert _get(test_client, auth_headers)["stalled_seconds"] == 900
+
+
+def test_cached_only_when_ready_at_once(memory_cache):
+    from datetime import UTC, datetime
+
+    def task(id, phase, progress, age):
+        return {"id": id, "phase": f"PHASE_TYPE_{phase}", "progress": progress, "message": "", "created_time": datetime.fromtimestamp(5000 - age, UTC).isoformat()}
+
+    seen = live_tasks.watch([task("fast", "COMPLETE", 100, 4), task("slow", "RUNNING", 0, 31), task("new", "RUNNING", 0, 3), task("old", "COMPLETE", 100, 9999)], memory_cache, 5000)
+    assert (seen["fast"]["cached"], seen["slow"]["cached"], seen["new"]["cached"]) == (True, False, None)
+    assert "old" not in seen  # never watched, so nothing is claimed about it
+
+
+def test_watch_log_has_no_names(memory_cache, caplog):
+    import logging
+    with caplog.at_level(logging.INFO, logger="app.services.live_tasks"):
+        live_tasks.watch([{"id": "secret-id", "name": "Family film.mkv", "phase": "PHASE_TYPE_RUNNING", "progress": 99, "message": "Saving"}], memory_cache, 5000)
+    assert "progress=99" in caplog.text
+    assert "Family" not in caplog.text and "secret-id" not in caplog.text

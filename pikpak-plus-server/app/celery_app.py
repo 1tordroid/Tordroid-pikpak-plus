@@ -20,6 +20,7 @@ def make_celery(app_name=__name__):
             'app.tasks.jobs.statistics_job',
             'app.tasks.jobs.heartbeat_job',
             'app.tasks.jobs.invite_tidy_job',
+            'app.tasks.jobs.sites_job',
         ]
     )
 

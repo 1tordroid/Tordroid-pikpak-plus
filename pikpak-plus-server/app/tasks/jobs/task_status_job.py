@@ -56,6 +56,10 @@ def scheduled_task_status_update(self, source="scheduled"):
                 updated_count = supabase_service.update_task_statuses(pikpak_tasks)
                 logger.info(f"Updated {updated_count} task statuses in Supabase")
 
+                # Keeps "no progress since" right while no phone is looking
+                from app.services.live_tasks import watch
+                watch(pikpak_tasks, cache_manager, run_time.timestamp())
+
                 # Invalidate cache
                 cache_manager.invalidate_tasks()
                 logger.info("Invalidated task cache")
