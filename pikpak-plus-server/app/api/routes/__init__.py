@@ -55,7 +55,13 @@ def refuse_old_app_versions():
     if path in _VERSION_EXEMPT:
         return None
     if int(raw) < AppConfig.MIN_APP_VERSION_CODE:
-        return jsonify({"error": "Please update the app", "code": "update_required"}), 426
+        from app.services.app_release import latest
+
+        reply = {"error": "Please update the app", "code": "update_required"}
+        update = latest()
+        if update:
+            reply["update"] = update
+        return jsonify(reply), 426
     return None
 
 
