@@ -70,7 +70,7 @@ def _streams(details: dict) -> list:
 
     original = (((details.get('links') or {}).get('application/octet-stream') or {}).get('url')
                 or details.get('web_content_link') or '')
-    if original and not any(s['url'] == original for s in streams):
+    if original and not any(s['url'] == original or s['is_origin'] for s in streams):
         streams.append({
             "label": "Original file",
             "url": original,
