@@ -1,0 +1,198 @@
+"""Poster catalogue: the person's own video files grouped into movies and shows, with Cinemeta posters."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+
+from app.services.family_files import FOLDER_KIND
+
+logger = logging.getLogger(__name__)
+
+VIDEO_EXTS = {"mp4", "mkv", "avi", "mov", "m4v", "webm", "ts", "wmv", "flv"}
+CINEMETA = "https://v3-cinemeta.strem.io/catalog/{kind}/top/search={q}.json"
+HIT_TTL = 30 * 24 * 3600
+MISS_TTL = 24 * 3600
+MAX_LOOKUPS = 40
+MAX_DEPTH = 3
+
+_YEAR = re.compile(r"\b(19[2-9]\d|20[0-3]\d)\b")
+_EPISODE = [
+    re.compile(r"\bS(\d{1,2}) ?E(\d{1,3})\b", re.I),
+    re.compile(r"\b(\d{1,2})x(\d{2,3})\b", re.I),
+    re.compile(r"\bSeason ?(\d{1,2})(?: ?Episode ?(\d{1,3}))?\b", re.I),
+    re.compile(r"\bS(\d{1,2})\b()", re.I),
+]
+_JUNK = re.compile(
+    r"\b(?:480p|576p|720p|1080[pi]|2160p|4k|uhd|x26[45]|h ?26[45]|hevc|avc|10bit|hdr|aac\d?|ddp?\d?|dts|ac3|atmos"
+    r"|web-?dl|webrip|blu-?ray|brrip|bdrip|hdrip|dvdrip|hdtv|remux|proper|repack)\b",
+    re.I,
+)
+
+
+def parse_media_name(name: str) -> dict[str, Any]:
+    """'Show.Name.S01E02.1080p.WEB-DL-GRP.mkv' -> title, year, season, episode, type ('movie' or 'series')."""
+    stem = re.sub(r"\.[A-Za-z0-9]{2,4}$", "", name or "")
+    text = re.sub(r"\[[^\]]*\]", " ", stem)
+    text = re.sub(r"[._]", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+
+    season = episode = None
+    ep_pos = len(text)
+    for rx in _EPISODE:
+        m = rx.search(text)
+        if m:
+            season, episode, ep_pos = int(m.group(1)), int(m.group(2)) if m.group(2) else None, m.start()
+            break
+    junk = _JUNK.search(text)
+    limit = min(ep_pos, junk.start() if junk else len(text))
+
+    # The last year before the junk wins, so "Blade Runner 2049 2017" keeps 2049 in the title
+    years = [m for m in _YEAR.finditer(text) if m.start() > 0]
+    before = [m for m in years if m.start() < limit]
+    year_m = before[-1] if before else (years[0] if years else None)
+    cut = min(limit, year_m.start()) if year_m and year_m.start() < limit else limit
+
+    title = text[:cut]
+    if cut == len(text):
+        title = re.sub(r"-[^\s-]+$", "", title)  # release group after the last '-'
+    title = re.sub(r"[\s\-(\[{]+$", "", title).strip(" -")
+    return {
+        "title": title or None,
+        "year": int(year_m.group(1)) if year_m else None,
+        "season": season,
+        "episode": episode,
+        "type": "series" if season is not None else "movie",
+    }
+
+
+def is_video(item: dict[str, Any]) -> bool:
+    name = (item.get("name") or "").lower()
+    return name.rsplit(".", 1)[-1] in VIDEO_EXTS or (item.get("mime_type") or "").startswith("video/")
+
+
+async def walk_videos(pikpak_service, folder_id: str, depth: int = 0, folders: tuple = ()) -> list[tuple]:
+    """(file, folder names from the top down) for every video under folder_id, up to MAX_DEPTH sub-folders down."""
+    out, token = [], None
+    while True:
+        page = await pikpak_service.list_files(size=200, parent_id=folder_id, next_page_token=token)
+        for f in page.get("files", []):
+            if f.get("kind") == FOLDER_KIND:
+                if depth < MAX_DEPTH:
+                    out += await walk_videos(pikpak_service, f["id"], depth + 1, (*folders, f.get("name") or ""))
+            elif is_video(f):
+                out.append((f, folders))
+        token = page.get("next_page_token")
+        if not token:
+            return out
+
+
+def _year_of(meta: dict[str, Any]) -> int | None:
+    m = re.search(r"\d{4}", str(meta.get("year") or meta.get("releaseInfo") or ""))
+    return int(m.group(0)) if m else None
+
+
+async def _fetch(client: httpx.AsyncClient, kind: str, title: str, year: int | None) -> dict[str, Any] | None:
+    """Best Cinemeta match ({} when none); None when Cinemeta could not be reached."""
+    try:
+        res = await client.get(CINEMETA.format(kind=kind, q=quote(title, safe="")))
+        res.raise_for_status()
+        metas = [m for m in (res.json().get("metas") or []) if isinstance(m, dict)]
+    except (httpx.HTTPError, ValueError) as e:
+        logger.warning(f"Cinemeta lookup failed for {kind} {title!r}: {e}")
+        return None
+    if not metas:
+        return {}
+    best = next((m for m in metas if year and _year_of(m) == year), metas[0])
+    imdb = best.get("imdb_id") or best.get("id")
+    return {
+        "name": best.get("name"),
+        "year": _year_of(best),
+        "poster": best.get("poster") or None,
+        "imdb_id": imdb if isinstance(imdb, str) else None,
+        "description": best.get("description") or None,
+    }
+
+
+async def lookup_all(cache_manager, keys: set[tuple]) -> dict[tuple, dict[str, Any]]:
+    """Cinemeta meta per (kind, title, year): Redis first, then at most MAX_LOOKUPS calls."""
+    found, todo = {}, []
+    for key in sorted(keys, key=str):
+        kind, title, year = key
+        cached = cache_manager.get(f"cinemeta:{kind}:{title.lower()}:{year or ''}") if cache_manager else None
+        if cached is not None:
+            found[key] = cached
+        else:
+            todo.append(key)
+    todo = todo[:MAX_LOOKUPS]  # the rest are filled on a later load
+    if not todo:
+        return found
+    sem = asyncio.Semaphore(8)
+
+    async def one(client, key):
+        async with sem:
+            return key, await _fetch(client, *key)
+
+    async with httpx.AsyncClient(timeout=5.0) as client:
+        results = await asyncio.gather(*(one(client, k) for k in todo))
+    for (kind, title, year), meta in results:
+        if meta is None:
+            continue  # Cinemeta down: do not cache, try again next time
+        if cache_manager:
+            cache_manager.set(f"cinemeta:{kind}:{title.lower()}:{year or ''}", meta, HIT_TTL if meta else MISS_TTL)
+        found[(kind, title, year)] = meta
+    return found
+
+
+def _file(f: dict[str, Any]) -> dict[str, Any]:
+    return {"id": str(f.get("id") or ""), "name": str(f.get("name") or ""), "size": int(f.get("size") or 0)}
+
+
+async def build_catalog(files: list[tuple], cache_manager) -> tuple[dict[str, list], bool]:
+    """The catalogue, and whether every title was looked up (False: some wait for a later load)."""
+    movies, shows, other = {}, {}, []
+    for f, folders in files:
+        p = parse_media_name(f.get("name") or "")
+        # "S01E02.mkv" in "Show Name (2019)/Season 1": the nearest named folder names the show
+        for folder in reversed(folders):
+            if p["title"]:
+                break
+            fp = parse_media_name(folder)
+            p.update(title=fp["title"], year=p["year"] or fp["year"])
+        if not p["title"]:
+            other.append(_file(f))
+        elif p["type"] == "series":
+            show = shows.setdefault(p["title"].lower(), {"title": p["title"], "year": p["year"], "episodes": []})
+            show["year"] = show["year"] or p["year"]
+            show["episodes"].append({"season": p["season"], "episode": p["episode"], **_file(f)})
+        else:
+            movie = movies.setdefault((p["title"].lower(), p["year"]), {"title": p["title"], "year": p["year"], "files": []})
+            movie["files"].append(_file(f))
+
+    keys = {("movie", m["title"], m["year"]) for m in movies.values()}
+    keys |= {("series", s["title"], s["year"]) for s in shows.values()}
+    metas = await lookup_all(cache_manager, keys)
+
+    def finish(entry, kind):
+        meta = metas.get((kind, entry["title"], entry["year"])) or {}
+        entry.update(
+            title=meta.get("name") or entry["title"],
+            year=entry["year"] or meta.get("year"),
+            poster=meta.get("poster"),
+            imdb_id=meta.get("imdb_id"),
+            description=meta.get("description"),
+        )
+        return entry
+
+    for s in shows.values():
+        s["episodes"].sort(key=lambda e: (e["season"] or 0, e["episode"] or 0, e["name"]))
+    return ({
+        "movies": sorted((finish(m, "movie") for m in movies.values()), key=lambda e: e["title"].lower()),
+        "shows": sorted((finish(s, "series") for s in shows.values()), key=lambda e: e["title"].lower()),
+        "other": sorted(other, key=lambda f: f["name"].lower()),
+    }, len(metas) == len(keys))

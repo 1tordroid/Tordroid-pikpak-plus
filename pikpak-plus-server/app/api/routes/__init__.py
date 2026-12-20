@@ -1,7 +1,7 @@
 """API Routes Package"""
 import logging
 
-from flask import Blueprint
+from flask import Blueprint, jsonify, request
 
 from app.api.routes import (
     admin,
@@ -36,6 +36,25 @@ api_bp.register_blueprint(progress.bp, url_prefix='/')
 api_bp.register_blueprint(system.bp, url_prefix='/')
 api_bp.register_blueprint(statistics.bp, url_prefix='/')
 api_bp.register_blueprint(health.bp, url_prefix='/')
+
+# Paths an outdated app must still reach (health probes, the app-check page)
+_VERSION_EXEMPT = ('/health', '/health/live', '/health/ready', '/app-check')
+
+
+@api_bp.before_request
+def refuse_old_app_versions():
+    """Answer 426 to app builds below MIN_APP_VERSION_CODE; no header (web, scripts) passes."""
+    from app.core.config import AppConfig
+
+    raw = request.headers.get('X-App-Version', '').strip()
+    if not AppConfig.MIN_APP_VERSION_CODE or not raw.isdigit():
+        return None
+    path = request.path.removeprefix('/api').rstrip('/') or '/'
+    if path in _VERSION_EXEMPT:
+        return None
+    if int(raw) < AppConfig.MIN_APP_VERSION_CODE:
+        return jsonify({"error": "Please update the app", "code": "update_required"}), 426
+    return None
 
 
 def init_routes(pikpak_service, supabase_service, cache_manager, scheduler, webdav_manager, redis_client=None):

@@ -327,3 +327,59 @@ def test_add_task_insufficient_storage(test_client, auth_headers, monkeypatch):
     data = res.get_json()
     assert data["code"] == "STORAGE_FULL"
     assert "storage is full" in data["error"].lower()
+
+
+def test_add_task_http_link(test_client, auth_headers, memory_supabase, monkeypatch):
+    """A plain web link goes into the user's folder without the WhatsLink check."""
+    import pytest
+
+    from app.api.routes import tasks as tasks_module
+
+    async def no_whatslink(*args, **kwargs):
+        pytest.fail("WhatsLink must not be called for web links")
+
+    monkeypatch.setattr(
+        tasks_module.WhatsLinkService, "check_file_size_limit", no_whatslink
+    )
+    mock_service = tasks_module.get_pikpak_service()
+    calls = []
+
+    async def fake_add_download(url, parent_id=None):
+        calls.append((url, parent_id))
+        return {"task": {"id": "web_task_1"}}
+
+    monkeypatch.setattr(mock_service, "add_download", fake_add_download)
+
+    url = "https://files.example.org/video.mp4"
+    res = test_client.post("/add", headers=auth_headers, json={"url": url})
+    assert res.status_code == 200, res.get_json()
+    assert calls and calls[0][0] == url and calls[0][1]
+    assert any(a.get("url") == url for a in memory_supabase.actions)
+
+
+def test_add_task_refuses_bad_web_links(test_client, auth_headers):
+    for url in (
+        "javascript:alert(1)",
+        "file:///etc/passwd",
+        "data:text/plain,hi",
+        "ftp://example.com/a.mp4",
+        "http://localhost/a.mp4",
+        "http://127.0.0.1/a.mp4",
+        "http://10.0.0.5/a.mp4",
+        "http://192.168.1.1/a.mp4",
+        "http://169.254.169.254/latest",
+        "http://[::1]/a.mp4",
+        "http://intranet/a.mp4",
+        "https://",
+    ):
+        res = test_client.post("/add", headers=auth_headers, json={"url": url})
+        assert res.status_code == 400, url
+
+
+def test_validate_link_types():
+    from app.utils.common import validate_link
+
+    assert validate_link("https://example.com/a.mkv") == (True, "", "http")
+    assert validate_link("HTTP://8.8.8.8/a.mkv") == (True, "", "http")
+    assert validate_link(VALID_MAGNET)[2] == "magnet"
+    assert validate_link("http://foo.localhost/x")[0] is False

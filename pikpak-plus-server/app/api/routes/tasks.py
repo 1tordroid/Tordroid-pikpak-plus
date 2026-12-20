@@ -45,7 +45,7 @@ def check_duplicate_task(url: str):
 @bp.route("/add", methods=["POST"])
 @require_auth
 def add_task():
-    """Add a new download task (magnet or E2DK) with file size validation and user tracking"""
+    """Add a new download task (magnet, E2DK or http(s) link) with file size validation and user tracking"""
 
     async def _async_add_task():
         # Get current user
@@ -120,14 +120,16 @@ def add_task():
             # Downloads are not shared between people any more: each goes
             # into its owner's own folder, so another person's copy is not reused.
 
-        # Check file size using WhatsLink.info API
-        is_valid, error_msg, file_info = await WhatsLinkService.check_file_size_limit(
-            url, AppConfig.MAX_FILE_SIZE_GB
-        )
+        # WhatsLink only knows magnet/ed2k sizes, so web links skip this check
+        file_info = {}
+        if link_type != "http":
+            is_valid, error_msg, file_info = await WhatsLinkService.check_file_size_limit(
+                url, AppConfig.MAX_FILE_SIZE_GB
+            )
 
-        if not is_valid:
-            logger.warning(f"File size limit exceeded for {url}: {error_msg}")
-            return jsonify({"error": error_msg, "file_info": file_info}), 400
+            if not is_valid:
+                logger.warning(f"File size limit exceeded for {url}: {error_msg}")
+                return jsonify({"error": error_msg, "file_info": file_info}), 400
 
         # Add to PikPak, into this person's own folder
         pikpak_service = get_pikpak_service()

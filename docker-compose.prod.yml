@@ -15,6 +15,7 @@ x-server-env: &server-env
   SUPABASE_KEY: ${SUPABASE_KEY}
   PROXY: ${PROXY:-}
   MAX_FILE_SIZE_GB: ${MAX_FILE_SIZE_GB:-25}
+  MIN_APP_VERSION_CODE: ${MIN_APP_VERSION_CODE:-0}
   TASK_STATUS_UPDATE_INTERVAL_MINUTES: ${TASK_STATUS_UPDATE_INTERVAL_MINUTES:-15}
   CLEANUP_INTERVAL_HOURS: ${CLEANUP_INTERVAL_HOURS:-24}
   TASK_CACHE_TTL_SECONDS: ${TASK_CACHE_TTL_SECONDS:-300}
@@ -59,6 +60,8 @@ services:
       API_URL_INTERNAL: http://server:5000
       NEXT_PUBLIC_API_URL: /api
       NODE_OPTIONS: --max-old-space-size=256
+      # Set to the tordroid.com Plus page to send all web pages there (the app uses /api only)
+      PORTAL_REDIRECT_URL: ${PORTAL_REDIRECT_URL:-}
 
   server:
     image: ghcr.io/1tordroid/tordroid-plus-server:${IMAGE_TAG:-latest}

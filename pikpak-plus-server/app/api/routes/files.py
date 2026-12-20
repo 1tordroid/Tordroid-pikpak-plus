@@ -5,8 +5,9 @@ import logging
 from flask import Blueprint, jsonify, request
 
 from app.api.utils.async_helpers import run_async
-from app.api.utils.dependencies import get_pikpak_service, get_supabase_service
+from app.api.utils.dependencies import get_cache_manager, get_pikpak_service, get_supabase_service
 from app.core.auth import get_current_user, require_auth
+from app.services.catalog import build_catalog, walk_videos
 from app.services.family_files import ensure_user_folder, file_in_folder, public_item
 from app.utils.validators import sanitize_identifier
 
@@ -94,6 +95,36 @@ def list_my_files():
             return jsonify({"error": "Failed to load your files"}), 500
 
     return run_async(_async_list())
+
+
+@bp.route("/catalog", methods=["GET"])
+@require_auth
+def get_catalog():
+    """The person's own videos as movies and shows with Cinemeta posters"""
+
+    async def _async_catalog():
+        ctx, err = _my_folder_context()
+        if err:
+            return err
+        email, pikpak_service, supabase_service = ctx
+        cache = get_cache_manager()
+        key = f"catalog:{email}"
+        # Short per-person cache: Home opens often and the folder walk costs PikPak calls
+        cached = cache.get(key) if cache else None
+        if cached is not None:
+            return jsonify(cached), 200
+        try:
+            root_id = await ensure_user_folder(pikpak_service, supabase_service, email)
+            files = await walk_videos(pikpak_service, root_id)
+            result, complete = await build_catalog(files, cache)
+            if cache and complete:
+                cache.set(key, result, ttl=300)
+            return jsonify(result), 200
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"Failed to build the catalogue for {email}: {e}")
+            return jsonify({"error": "Failed to load your files"}), 500
+
+    return run_async(_async_catalog())
 
 
 @bp.route("/my-files/<file_id>", methods=["DELETE"])

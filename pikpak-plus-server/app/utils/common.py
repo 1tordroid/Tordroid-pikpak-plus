@@ -1,8 +1,10 @@
 """Utility functions and helpers"""
 import functools
+import ipaddress
 import json
 import logging
 from typing import Any
+from urllib.parse import urlparse
 
 import redis
 import requests
@@ -196,7 +198,33 @@ def validate_link(url: str) -> tuple[bool, str, str]:
         valid, error = validate_e2dk_link(url)
         return valid, error, "e2dk"
     
-    return False, "URL must be either a magnet link (magnet:) or E2DK link (ed2k://)", "unknown"
+    if url.lower().startswith(("http://", "https://")):
+        valid, error = validate_http_link(url)
+        return valid, error, "http"
+
+    return False, "URL must be a magnet, ed2k:// or http(s):// link", "unknown"
+
+
+def validate_http_link(url: str) -> tuple[bool, str]:
+    """Validate a plain web link; PikPak fetches it, so local and private hosts are refused"""
+    try:
+        parsed = urlparse(url.strip())
+        host = (parsed.hostname or "").rstrip(".").lower()
+    except ValueError:
+        return False, "Invalid web link"
+    if parsed.scheme.lower() not in ("http", "https") or not host:
+        return False, "Invalid web link"
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None:
+        if not ip.is_global:
+            return False, "Links to local or private addresses are not allowed"
+        return True, ""
+    if "." not in host or host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
+        return False, "Links to local or private addresses are not allowed"
+    return True, ""
 
 
 def extract_magnet_hash(url: str) -> str | None:

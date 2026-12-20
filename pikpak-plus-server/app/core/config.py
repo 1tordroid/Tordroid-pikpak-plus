@@ -123,6 +123,9 @@ class AppConfig:
     # File Size Limit (in GB) - using whatslink.info API
     MAX_FILE_SIZE_GB = float(os.getenv("MAX_FILE_SIZE_GB", "25"))
 
+    # Android app builds below this versionCode get HTTP 426 (0 = off)
+    MIN_APP_VERSION_CODE = int(os.getenv("MIN_APP_VERSION_CODE", "0"))
+
     # Scheduler Configuration
     TASK_STATUS_UPDATE_INTERVAL_MINUTES = int(
         os.getenv("TASK_STATUS_UPDATE_INTERVAL_MINUTES", "15")

@@ -15,6 +15,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // The web portal is retired: the app replaces it. Pages go to the tordroid.com page; /api stays for the app.
+  const portalRedirect = process.env.PORTAL_REDIRECT_URL;
+  if (portalRedirect) {
+    return NextResponse.redirect(portalRedirect, 308);
+  }
+
   // 2. Determine Server Health Status (strictly server down / connection failure)
   let isHealthy = false;
   try {
