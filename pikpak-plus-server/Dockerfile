@@ -28,6 +28,10 @@ COPY PikPakAPI/ ./PikPakAPI/
 # Create cache directory for diskcache (still needed for fallback or temporary use)
 RUN mkdir -p .cache/pikpak
 
+# Not root. /app stays writable: the beat schedule, the cache and the fallback secret live there
+RUN useradd --system --no-create-home app && chown -R app /app
+USER app
+
 # Expose port 5000
 EXPOSE 5000
 
