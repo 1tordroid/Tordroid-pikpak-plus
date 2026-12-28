@@ -823,6 +823,26 @@ class PikPakService:
 
         return await self._execute_with_retry(_do_trash)
 
+    async def trashed_from(self, file_id: str) -> str | None:
+        """The folder a file in the trash came from; None if it is not in the trash. PikPak does not open such a file."""
+        client = self._get_client()
+        token = None
+        while True:
+
+            async def _do_list(token=token):
+
+                return await client.file_list(
+                    size=500, parent_id="*", next_page_token=token, additional_filters={"trashed": {"eq": True}}
+                )
+
+            page = await self._execute_with_retry(_do_list)
+            for f in page.get("files", []):
+                if f["id"] == file_id:
+                    return f.get("parent_id") or ""
+            token = page.get("next_page_token")
+            if not token:
+                return None
+
     async def untrash(self, ids: list) -> dict:
         """Bring files or folders back from the trash."""
         client = self._get_client()
@@ -886,6 +906,10 @@ class PikPakService:
 
         async def _do_delete_share():
 
-            return await client.share_batch_delete(share_id)
+            # The library's own call is answered with "Method Not Allowed"
+            ids = [share_id] if isinstance(share_id, str) else share_id
+            return await client._request_post(
+                f"https://{client.PIKPAK_API_HOST}/drive/v1/share:batchDelete", data={"ids": ids}
+            )
 
         return await self._execute_with_retry(_do_delete_share)

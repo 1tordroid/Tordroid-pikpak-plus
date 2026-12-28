@@ -257,8 +257,9 @@ def restore_my_file(file_id: str):
             return jsonify({"error": "Invalid identifier", "message": msg}), 400
         try:
             root_id = await ensure_user_folder(pikpak_service, supabase_service, email)
-            if not await file_in_folder(pikpak_service, clean_id, root_id):
-                return jsonify({"error": "Not found", "message": "That file is not in your files"}), 404
+            parent = await pikpak_service.trashed_from(clean_id)
+            if not parent or not (parent == root_id or await file_in_folder(pikpak_service, parent, root_id)):
+                return jsonify({"error": "Not found", "message": "That file is not in your trash"}), 404
             await pikpak_service.untrash([clean_id])
             _files_changed(email)
             return jsonify({"success": True}), 200
