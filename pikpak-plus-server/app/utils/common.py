@@ -77,6 +77,15 @@ class CacheManager:
         except Exception as e:
             logger.warning(f"Redis set error: {e}")
 
+    def forget(self, *keys: str):
+        """Remove single entries"""
+        if not self.redis_client:
+            return
+        try:
+            self.redis_client.delete(*keys)
+        except Exception as e:
+            logger.warning(f"Redis delete error: {e}")
+
     def clear(self):
         """Clear all cache entries"""
         if not self.redis_client:

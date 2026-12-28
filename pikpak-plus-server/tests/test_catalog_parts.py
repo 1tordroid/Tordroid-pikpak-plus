@@ -88,7 +88,9 @@ def test_series_states_watched_and_counts(home, memory_supabase, memory_cache, m
     monkeypatch.setattr(memory_supabase, "list_progress", lambda *a: queries.append(a) or real(*a))
 
     show = home.get("/catalog").get_json()["shows"][0]
-    assert show["have"] is None and show["total"] is None and home.series_calls == 0
+    assert show["have"] is None and show["total"] is None
+    home.series_calls = 0  # the one so far was for genres and rating
+    queries.clear()
 
     data = home.get(f"/catalog/series/{SHOW}").get_json()
     assert (data["title"], data["year"], data["poster"], data["description"]) == ("Mirzapur", 2018, "https://img/m.jpg", "Crime.")

@@ -41,6 +41,10 @@ def _cinemeta(mock_api, calls):
     def respond(request):
         calls.append(str(request.url))
         url = str(request.url)
+        if "/meta/movie/tt0133093" in url:
+            return httpx.Response(200, json={"meta": {"genres": ["Action", "Sci-Fi"], "imdbRating": "8.7"}})
+        if "/meta/series/" in url:
+            return httpx.Response(503)
         if "/movie/" in url and "Matrix" in url:
             return httpx.Response(200, json={"metas": [
                 {"id": "tt0000001", "name": "The Matrix Remake", "year": "2030", "poster": "p0"},
@@ -93,6 +97,8 @@ def test_catalog_groups_posters_and_caches(test_client, mock_pikpak, memory_supa
     assert bb["title"] == "Breaking Bad" and bb["year"] == 2008 and bb["poster"] == "https://img/bb.jpg"
     assert [(e["season"], e["episode"]) for e in bb["episodes"]] == [(1, 1), (1, 2)]
     assert bb["description"] is None
+    assert matrix["genres"] == ["Action", "Sci-Fi"] and matrix["rating"] == 8.7 and matrix["watched"] is False
+    assert bb["genres"] == [] and bb["rating"] is None  # no details: the title and poster still show
 
     assert [o["name"] for o in data["other"]] == ["1080p.mkv"]
     assert "Too Deep" not in str(data)
@@ -101,9 +107,17 @@ def test_catalog_groups_posters_and_caches(test_client, mock_pikpak, memory_supa
     # Hits and misses are cached: a second load makes no calls
     test_client.get("/catalog", headers=user)
     assert len(calls) == first
-    assert memory_cache.get("cinemeta2:movie:the matrix:1999")["imdb_id"] == "tt0133093"
-    assert memory_cache.get("cinemeta2:movie:clip:") == {}
-    assert memory_cache.get_ttl("cinemeta2:movie:clip:") == 24 * 3600
+    assert memory_cache.get("cinemeta3:movie:the matrix:1999")["imdb_id"] == "tt0133093"
+    assert memory_cache.get_ttl("cinemeta3:series:breaking bad:") <= 24 * 3600  # asked again tomorrow
+
+    # Watched shows at once although the catalogue itself is kept; ?fresh=1 looks through the folder again
+    memory_supabase.save_progress("user@example.com", matrix["files"][0]["id"], 95, 100, "")
+    drive._add("Late.Arrival.mkv", "drive#file", root)
+    again = test_client.get("/catalog", headers=user).get_json()["movies"]
+    assert [m["watched"] for m in again] == [False, True]
+    assert "Late Arrival" in str(test_client.get("/catalog?fresh=1", headers=user).get_json())
+    assert memory_cache.get("cinemeta3:movie:clip:") == {}
+    assert memory_cache.get_ttl("cinemeta3:movie:clip:") == 24 * 3600
 
 
 def test_catalog_survives_cinemeta_down(test_client, mock_pikpak, memory_supabase, memory_cache, mock_api, monkeypatch):
@@ -116,7 +130,7 @@ def test_catalog_survives_cinemeta_down(test_client, mock_pikpak, memory_supabas
 
     data = test_client.get("/catalog", headers=user).get_json()
     assert data["movies"][0]["title"] == "Inception" and data["movies"][0]["poster"] is None
-    assert memory_cache.get("cinemeta2:movie:inception:2010") is None  # not cached, retried next load
+    assert memory_cache.get("cinemeta3:movie:inception:2010") is None  # not cached, retried next load
 
 
 def test_catalog_caps_lookups(test_client, mock_pikpak, memory_supabase, mock_api, monkeypatch):

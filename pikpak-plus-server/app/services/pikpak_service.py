@@ -823,6 +823,16 @@ class PikPakService:
 
         return await self._execute_with_retry(_do_trash)
 
+    async def untrash(self, ids: list) -> dict:
+        """Bring files or folders back from the trash."""
+        client = self._get_client()
+
+        async def _do_untrash():
+
+            return await client.untrash(ids)
+
+        return await self._execute_with_retry(_do_untrash)
+
     async def get_share_info(
         self, share_link_or_id: str, pass_code: str | None = None
     ) -> dict:
@@ -870,8 +880,8 @@ class PikPakService:
 
         return await self._execute_with_retry(_do_list_shares)
 
-    async def delete_share(self, share_id: str) -> None:
-        """Delete/revoke a share link."""
+    async def delete_share(self, share_id: str | list[str]) -> None:
+        """Delete/revoke one or more share links."""
         client = self._get_client()
 
         async def _do_delete_share():

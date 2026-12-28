@@ -9,7 +9,7 @@ from app.api.utils.dependencies import get_cache_manager, get_pikpak_service, ge
 from app.core.auth import get_current_user, require_auth
 from app.services.catalog import build_catalog, walk_videos
 from app.services.catalog_parts import IMDB_ID, add_counts, next_films, series_parts
-from app.services.family_files import ensure_user_folder, file_in_folder, may_open, public_item
+from app.services.family_files import ensure_user_folder, file_in_folder, may_open, public_item, storage_usage
 from app.services.subtitles import find_subtitles
 from app.utils.validators import sanitize_identifier
 
@@ -101,12 +101,12 @@ def list_my_files():
     return run_async(_async_list())
 
 
-async def _my_catalog(ctx) -> dict:
+async def _my_catalog(ctx, fresh: bool = False) -> dict:
     """The person's catalogue from a short per-person cache: Home opens often and the folder walk costs PikPak calls"""
     email, pikpak_service, supabase_service = ctx
     cache = get_cache_manager()
     key = f"catalog:{email}"
-    cached = cache.get(key) if cache else None
+    cached = cache.get(key) if cache and not fresh else None
     if cached is not None:
         return cached
     root_id = await ensure_user_folder(pikpak_service, supabase_service, email)
@@ -120,14 +120,15 @@ async def _my_catalog(ctx) -> dict:
 @bp.route("/catalog", methods=["GET"])
 @require_auth
 def get_catalog():
-    """The person's own videos as movies and shows with Cinemeta posters"""
+    """The person's own videos as movies and shows with Cinemeta posters (?fresh=1 looks through the folder again)"""
 
     async def _async_catalog():
         ctx, err = _my_folder_context()
         if err:
             return err
         try:
-            return jsonify(add_counts(await _my_catalog(ctx), get_cache_manager())), 200
+            catalog = await _my_catalog(ctx, fresh=request.args.get("fresh") == "1")
+            return jsonify(add_counts(catalog, get_cache_manager(), ctx[2].list_progress(ctx[0], 1000))), 200
         except Exception as e:  # noqa: BLE001
             logger.error(f"Failed to build the catalogue for {ctx[0]}: {e}")
             return jsonify({"error": "Failed to load your files"}), 500
@@ -224,6 +225,7 @@ def delete_my_file(file_id: str):
             if clean_id == root_id or not await file_in_folder(pikpak_service, clean_id, root_id):
                 return jsonify({"error": "Not found", "message": "That file is not in your files"}), 404
             await pikpak_service.delete_to_trash([clean_id])
+            _files_changed(email)
             logger.info(f"{email} moved {clean_id} to trash")
             return jsonify({"success": True}), 200
         except Exception as e:  # noqa: BLE001
@@ -231,3 +233,63 @@ def delete_my_file(file_id: str):
             return jsonify({"error": "Failed to delete the file"}), 500
 
     return run_async(_async_delete())
+
+
+def _files_changed(email: str) -> None:
+    """The next Home and Storage show it at once instead of after the cache runs out"""
+    cache = get_cache_manager()
+    if cache:
+        cache.forget(f"catalog:{email}", f"usage:{email}")
+
+
+@bp.route("/my-files/<file_id>/restore", methods=["POST"])
+@require_auth
+def restore_my_file(file_id: str):
+    """Undo a delete: bring one of the person's own files or folders back from the trash"""
+
+    async def _async_restore():
+        ctx, err = _my_folder_context()
+        if err:
+            return err
+        email, pikpak_service, supabase_service = ctx
+        ok, clean_id, msg = sanitize_identifier(file_id, "file_id")
+        if not ok:
+            return jsonify({"error": "Invalid identifier", "message": msg}), 400
+        try:
+            root_id = await ensure_user_folder(pikpak_service, supabase_service, email)
+            if not await file_in_folder(pikpak_service, clean_id, root_id):
+                return jsonify({"error": "Not found", "message": "That file is not in your files"}), 404
+            await pikpak_service.untrash([clean_id])
+            _files_changed(email)
+            return jsonify({"success": True}), 200
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"Failed to restore {file_id} for {email}: {e}")
+            return jsonify({"error": "Could not bring it back. It is still in the PikPak trash."}), 500
+
+    return run_async(_async_restore())
+
+
+@bp.route("/usage", methods=["GET"])
+@require_auth
+def get_usage():
+    """How much the person's own files take; the admin also sees every family folder"""
+
+    async def _async_usage():
+        ctx, err = _my_folder_context()
+        if err:
+            return err
+        email, pikpak_service, supabase_service = ctx
+        cache, key = get_cache_manager(), f"usage:{email}"
+        try:
+            result = cache.get(key) if cache else None
+            if result is None:
+                everyone = bool(get_current_user().get("is_admin"))
+                result = await storage_usage(pikpak_service, supabase_service, email, everyone)
+                if cache:
+                    cache.set(key, result, ttl=600)
+            return jsonify(result), 200
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"Failed to add up the storage for {email}: {e}")
+            return jsonify({"error": "Could not add up the storage"}), 500
+
+    return run_async(_async_usage())

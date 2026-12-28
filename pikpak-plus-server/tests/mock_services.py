@@ -574,6 +574,9 @@ class MemoryCacheManager:
     def get_ttl(self, key: str) -> int:
         return self.redis_client.ttl(key)
 
+    def forget(self, *keys: str) -> None:
+        self.redis_client.delete(*keys)
+
     def clear(self) -> None:
         self.redis_client.flushdb()
 

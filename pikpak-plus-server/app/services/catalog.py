@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 VIDEO_EXTS = {"mp4", "mkv", "avi", "mov", "m4v", "webm", "ts", "wmv", "flv"}
 CINEMETA = "https://v3-cinemeta.strem.io/catalog/{kind}/top/search={q}.json"
+DETAILS = "https://v3-cinemeta.strem.io/meta/{kind}/{imdb}.json"
 HIT_TTL = 30 * 24 * 3600
 MISS_TTL = 24 * 3600
 MAX_LOOKUPS = 40
@@ -138,13 +139,33 @@ async def _fetch(client: httpx.AsyncClient, kind: str, title: str, year: int | N
     if best is None:
         return {}
     imdb = best.get("imdb_id") or best.get("id")
+    details = await _details(client, kind, imdb)
     return {
         "name": best.get("name"),
         "year": _year_of(best),
         "poster": best.get("poster") or None,
         "imdb_id": imdb if isinstance(imdb, str) else None,
-        "description": best.get("description") or None,
+        "description": best.get("description") or details.get("description") or None,
+        "genres": details.get("genres"),
+        "rating": details.get("rating"),
     }
+
+
+async def _details(client: httpx.AsyncClient, kind: str, imdb: Any) -> dict[str, Any]:
+    """Genres, rating and text, which the search does not give; {} when they could not be had."""
+    try:
+        res = await client.get(DETAILS.format(kind=kind, imdb=quote(str(imdb), safe="")))
+        res.raise_for_status()
+        meta = res.json().get("meta") or {}
+        rating = re.fullmatch(r"\d{1,2}(\.\d)?", str(meta.get("imdbRating") or ""))
+        return {
+            "description": meta.get("description"),
+            "genres": [str(g) for g in meta.get("genres") or meta.get("genre") or []][:6],
+            "rating": float(rating.group(0)) if rating else None,
+        }
+    except (httpx.HTTPError, ValueError, AttributeError, TypeError) as e:
+        logger.warning(f"Cinemeta details failed for {imdb}: {e}")
+        return {}
 
 
 async def lookup_all(cache_manager, keys: set[tuple]) -> dict[tuple, dict[str, Any]]:
@@ -152,7 +173,7 @@ async def lookup_all(cache_manager, keys: set[tuple]) -> dict[tuple, dict[str, A
     found, todo = {}, []
     for key in sorted(keys, key=str):
         kind, title, year = key
-        cached = cache_manager.get(f"cinemeta2:{kind}:{title.lower()}:{year or ''}") if cache_manager else None
+        cached = cache_manager.get(f"cinemeta3:{kind}:{title.lower()}:{year or ''}") if cache_manager else None
         if cached is not None:
             found[key] = cached
         else:
@@ -172,13 +193,20 @@ async def lookup_all(cache_manager, keys: set[tuple]) -> dict[tuple, dict[str, A
         if meta is None:
             continue  # Cinemeta down: do not cache, try again next time
         if cache_manager:
-            cache_manager.set(f"cinemeta2:{kind}:{title.lower()}:{year or ''}", meta, HIT_TTL if meta else MISS_TTL)
+            # Without its details a title is asked for again tomorrow
+            complete = bool(meta) and meta["genres"] is not None
+            cache_manager.set(f"cinemeta3:{kind}:{title.lower()}:{year or ''}", meta, HIT_TTL if complete else MISS_TTL)
         found[(kind, title, year)] = meta
     return found
 
 
 def _file(f: dict[str, Any]) -> dict[str, Any]:
-    return {"id": str(f.get("id") or ""), "name": str(f.get("name") or ""), "size": int(f.get("size") or 0)}
+    return {
+        "id": str(f.get("id") or ""),
+        "name": str(f.get("name") or ""),
+        "size": int(f.get("size") or 0),
+        "added": f.get("created_time") or None,
+    }
 
 
 async def build_catalog(files: list[tuple], cache_manager) -> tuple[dict[str, list], bool]:
@@ -214,6 +242,8 @@ async def build_catalog(files: list[tuple], cache_manager) -> tuple[dict[str, li
             poster=meta.get("poster"),
             imdb_id=meta.get("imdb_id"),
             description=meta.get("description"),
+            genres=meta.get("genres") or [],
+            rating=meta.get("rating"),
         )
         return entry
 

@@ -81,6 +81,10 @@ async def _series_meta(cache, imdb: str) -> dict[str, Any]:
     return result
 
 
+def _watched(seen: dict[str, Any]) -> bool:
+    return bool(seen.get("duration_ms")) and (seen.get("position_ms") or 0) >= 0.9 * seen["duration_ms"]
+
+
 def _list_episodes(videos: list[dict[str, Any]], own: list[dict[str, Any]], progress: dict[str, dict]) -> list[dict]:
     """Every episode with its state, specials last and only those the person has."""
     files: dict[tuple, list[str]] = {}
@@ -116,7 +120,7 @@ def _list_episodes(videos: list[dict[str, Any]], own: list[dict[str, Any]], prog
             **v,
             "state": state,
             "file_id": file_id,
-            "watched": bool(duration) and position >= 0.9 * duration,
+            "watched": _watched(seen),
             "position_ms": position,
             "duration_ms": duration,
         })
@@ -146,8 +150,13 @@ async def series_parts(imdb: str, catalog: dict[str, Any], email: str, supabase_
     }
 
 
-def add_counts(catalog: dict[str, Any], cache) -> dict[str, Any]:
-    """have/total on each show, only from details already cached, so GET /catalog never waits for them."""
+def add_counts(catalog: dict[str, Any], cache, progress: list[dict[str, Any]] = ()) -> dict[str, Any]:
+    """What is watched, and have/total on each show from details already cached, so GET /catalog never waits for them."""
+    seen = {r["file_id"] for r in progress if _watched(r)}
+    for title in (*catalog["movies"], *catalog["shows"]):
+        ids = [[f["id"]] for f in title["episodes"]] if "episodes" in title else [[f["id"] for f in title["files"]]]
+        # A film is watched when any copy is, a show when every episode here is
+        title["watched"] = all(any(i in seen for i in group) for group in ids)
     for show in catalog["shows"]:
         meta = cache.get(_meta_key(show["imdb_id"])) if cache and show["imdb_id"] else None
         show["have"] = show["total"] = None

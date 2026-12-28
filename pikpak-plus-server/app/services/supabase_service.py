@@ -329,7 +329,7 @@ class SupabaseService:
                     .select("id") \
                     .eq("action", "share") \
                     .eq("user_email", normalized_email) \
-                    .contains("data", {"file_id": file_id}) \
+                    .contains("data", {"file_id": file_id, "share_id": share_data.get("share_id")}) \
                     .limit(1) \
                     .execute()
                 if existing.data and len(existing.data) > 0:

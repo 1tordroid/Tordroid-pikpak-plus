@@ -35,14 +35,14 @@ def _validate_share_request(data):
     return sanitized_id, None
 
 
-def _check_existing_share(file_id):
-    """Check if a share already exists for the given file_id."""
+def _check_existing_share(file_id, need_password=False):
+    """An earlier link for this file, but never one without a password when one is asked for (or the other way round)."""
     supabase_service = get_supabase_service()
     if not supabase_service:
         return None
 
     existing_share = supabase_service.get_existing_share_by_file_id(file_id)
-    if isinstance(existing_share, dict):
+    if isinstance(existing_share, dict) and bool(existing_share.get("pass_code")) == need_password:
         logger.info(f"Returning existing share for file: {file_id}")
         return {**existing_share, "is_existing": True}
 
@@ -117,17 +117,17 @@ def create_share():
             if not await may_open(get_pikpak_service(), get_supabase_service(), user_data, file_id):
                 return jsonify({"error": "Not found", "message": "That file is not in your files"}), 404
 
-            existing_share = _check_existing_share(file_id)
+            need_password = data.get('need_password', False)
+            if not isinstance(need_password, bool):
+                return jsonify({"error": "Invalid parameter", "message": "need_password must be a boolean"}), 400
+
+            existing_share = _check_existing_share(file_id, need_password)
             if existing_share:
                 # Ensure the user's activity log records this share
                 _store_share_globally(file_id, existing_share, user_email, file_name=file_name)
                 return jsonify(existing_share)
 
             # Create new share
-            need_password = data.get('need_password', False)
-            if not isinstance(need_password, bool):
-                return jsonify({"error": "Invalid parameter", "message": "need_password must be a boolean"}), 400
-
             expiration_days = data.get('expiration_days', -1)
             if not isinstance(expiration_days, int) or expiration_days < -1 or expiration_days > 365:
                 return jsonify({"error": "Invalid parameter", "message": "expiration_days must be an integer between -1 and 365"}), 400
@@ -241,6 +241,10 @@ def delete_shares_bulk():
                     "message": "All elements in 'ids' must be valid numeric IDs"
                 }), 400
 
+        rows = supabase_service.get_user_shares(user_email, limit=500)["shares"]
+        links = [r["share_id"] for r in rows if r.get("share_id") and r.get("action_id") in valid_ids]
+        if links:
+            run_async(get_pikpak_service().delete_share(links))
         deleted_count = supabase_service.delete_user_shares_bulk(user_email, valid_ids)
 
         return jsonify({
@@ -284,6 +288,11 @@ def delete_share(share_id: str):
                 "message": error_msg or "Path traversal or illegal characters detected in identifier"
             }), 400
 
+        # The link itself must stop working, not only leave the list. Only links this person made.
+        rows = supabase_service.get_user_shares(user_email, limit=500)["shares"]
+        for row in rows:
+            if row.get("share_id") and sanitized_id in (str(row.get("action_id")), row["share_id"]):
+                run_async(get_pikpak_service().delete_share(row["share_id"]))
         supabase_service.delete_user_share(user_email, sanitized_id)
         return jsonify({"success": True, "message": "Share link deleted successfully"}), 200
     except Exception as e:

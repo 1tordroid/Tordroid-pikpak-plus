@@ -5,7 +5,7 @@ import logging
 from flask import Blueprint, jsonify, request
 from PikPakAPI import PikpakInsufficientStorageError, PikpakNotFoundError
 
-from app.services.family_files import ensure_user_folder
+from app.services.family_files import ensure_user_folder, lacks_space
 from app.api.utils.async_helpers import run_async
 from app.api.utils.dependencies import (
     get_cache_manager,
@@ -141,6 +141,9 @@ def add_task():
 
         # Add to PikPak, into this person's own folder
         pikpak_service = get_pikpak_service()
+        if await lacks_space(pikpak_service, get_cache_manager(), (file_info or {}).get("size")):
+            text = "This does not fit: PikPak storage is almost full. Delete some of your files in My Files, or ask Tordroid."
+            return jsonify({"error": text, "message": text, "code": "STORAGE_FULL"}), 507
         try:
             folder_id = await ensure_user_folder(pikpak_service, supabase_service, user_email)
             task_result = await pikpak_service.add_download(url, parent_id=folder_id)
