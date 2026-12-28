@@ -339,3 +339,20 @@ async def test_execute_with_retry_cooldown_backoff(mock_service, monkeypatch):
     assert len(sleep_delays) == 1
     # Base delay is 25.0 plus up to 10% jitter
     assert 25.0 <= sleep_delays[0] <= 28.0
+
+
+@pytest.mark.asyncio
+async def test_login_renewed_by_the_worker_is_used_without_a_refresh(mock_service, monkeypatch):
+    """28 Dec 2026: the server tried its used-up refresh token for 16 seconds although a new login was saved."""
+    monkeypatch.setattr("app.services.pikpak_service.is_token_expired", lambda token, **_: token != "saved_by_worker")
+    token_manager = MagicMock()
+    token_manager.get_all_tokens.return_value = {
+        "access_token": "saved_by_worker", "refresh_token": "newest", "user_id": "test_user_id",
+    }
+    monkeypatch.setattr("app.core.token_manager.get_token_manager", lambda: token_manager)
+    mock_service.client.access_token = "expired"
+    mock_service.refresh_token_if_needed = AsyncMock(side_effect=RuntimeError("invalid refresh token"))
+
+    assert await mock_service._try_use_existing_token() is True
+    assert mock_service.client.refresh_token == "newest"
+    mock_service.refresh_token_if_needed.assert_not_awaited()

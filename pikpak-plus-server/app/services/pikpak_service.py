@@ -356,15 +356,13 @@ class PikPakService:
             logger.debug("Client has valid access token, skipping login")
             return True
 
-        # If access token is expired or missing, check if refresh_token is available
-        if not client.refresh_token:
-            from app.core.token_manager import get_token_manager
-
-            tokens = get_token_manager().get_all_tokens()
-            if tokens.get("refresh_token"):
-                client.refresh_token = tokens["refresh_token"]
-                client.access_token = client.access_token or tokens.get("access_token")
-                client.user_id = client.user_id or tokens.get("user_id")
+        # Another process may have renewed the login already, which uses up our refresh token.
+        # Every renewal is saved, so the saved login is always the newest one.
+        await self._reload_tokens_from_supabase()
+        if client.access_token and not is_token_expired(
+            client.access_token, buffer_seconds=300
+        ):
+            return True
 
         if not client.refresh_token:
             logger.info("No refresh token available, will attempt login")
