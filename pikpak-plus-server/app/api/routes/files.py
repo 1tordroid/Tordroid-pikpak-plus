@@ -9,7 +9,7 @@ from app.api.utils.dependencies import get_cache_manager, get_pikpak_service, ge
 from app.core.auth import get_current_user, require_auth
 from app.services.catalog import build_catalog, walk_videos
 from app.services.catalog_parts import IMDB_ID, add_counts, next_films, series_parts
-from app.services.family_files import ensure_user_folder, file_in_folder, public_item
+from app.services.family_files import ensure_user_folder, file_in_folder, may_open, public_item
 from app.services.subtitles import find_subtitles
 from app.utils.validators import sanitize_identifier
 
@@ -43,11 +43,13 @@ def get_file(file_id: str):
             if not pikpak_service:
                 return jsonify({"error": "Service unavailable"}), 503
 
+            if not await may_open(pikpak_service, get_supabase_service(), user_data, sanitized_id):
+                return jsonify({"error": "Not found", "message": "That file is not in your files"}), 404
             result = await pikpak_service.get_file(sanitized_id)
             return jsonify(result), 200
         except Exception as e:  # noqa: BLE001
             logger.error(f"Failed to get file {file_id}: {e}")
-            return jsonify({"error": str(e)}), 500
+            return jsonify({"error": "Could not load this file from PikPak. It may have been deleted."}), 500
 
     return run_async(_async_get_file())
 

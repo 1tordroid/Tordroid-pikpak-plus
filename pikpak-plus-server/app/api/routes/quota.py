@@ -8,6 +8,7 @@ from flask import Blueprint, jsonify
 
 from app.api.utils.async_helpers import run_async
 from app.api.utils.dependencies import get_cache_manager, get_pikpak_service
+from app.core.auth import require_auth
 from app.core.config import AppConfig
 from app.services.pikpak_service import RateLimitError
 from app.utils.time_utils import normalize_utc_iso, to_utc_iso
@@ -180,6 +181,7 @@ async def _handle_cache_miss(cache_key, cache_manager):
 
 
 @bp.route('/quota', methods=['GET'])
+@require_auth
 def get_quota():
     """Get storage and transfer quota information with caching (3 hours)"""
     async def _async_get_quota():
@@ -200,12 +202,13 @@ def get_quota():
             }), 429
         except Exception as e:  # noqa: BLE001
             logger.error(f"Failed to get quota: {e}")
-            return jsonify({"error": str(e)}), 500
+            return jsonify({"error": "Something went wrong on the server. Please try again."}), 500
 
     return run_async(_async_get_quota())
 
 
 @bp.route('/cleanup/status', methods=['GET'])
+@require_auth
 def cleanup_status():
     """Get cleanup schedule status"""
     try:
@@ -227,4 +230,4 @@ def cleanup_status():
 
     except Exception as e:  # noqa: BLE001
         logger.error(f"Failed to fetch cleanup status: {e}")
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Something went wrong on the server. Please try again."}), 500

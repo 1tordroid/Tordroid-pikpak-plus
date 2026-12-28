@@ -2,11 +2,13 @@
 
 import logging
 import os
+from datetime import UTC, datetime
 
 from flask import Blueprint, jsonify, request
 
 from app.api.utils.dependencies import get_supabase_service
-from app.core.auth import create_access_token, get_current_user, require_auth
+from app.core import session
+from app.core.auth import _request_token, create_access_token, get_current_user, require_auth
 from app.core.config import AppConfig
 from app.core.rate_limit import rate_limit
 from app.core.turnstile import APP_CHECK_PAGE, SITE_KEY, require_turnstile
@@ -337,12 +339,40 @@ def redeem_invite():
 @bp.route("/logout", methods=["POST"])
 @require_auth
 def logout():
-    """User logout endpoint (clears HttpOnly authentication cookies)"""
+    """Ends this session on the server and clears the browser cookies"""
+    session.revoke(_request_token(), get_current_user())
     response = jsonify({"message": "Logout successful", "note": "Session terminated"})
     response.delete_cookie("access_token", path="/")
     response.delete_cookie("token", path="/")
     response.headers["Clear-Site-Data"] = '"cookies"'
     return response, 200
+
+
+@bp.route("/session/device", methods=["POST"])
+@rate_limit("device", limit=20, window_seconds=3600)
+@require_auth
+def bind_device():
+    """Tie this session to the phone's own key: {"public_key": base64 DER, P-256}.
+
+    The new token ends when the old one would have. The old one lives a few more minutes,
+    in case the answer never reaches the phone.
+    """
+    data, err = get_json_body(request)
+    if err or data is None:
+        return err or (jsonify({"error": "Bad Request", "message": "Missing request body"}), 400)
+    public_key = data.get("public_key")
+    if not isinstance(public_key, str) or len(public_key) > 200 or session.load_device_key(public_key) is None:
+        return jsonify({"error": "Bad Request", "message": "public_key is not valid"}), 400
+    user = get_current_user()
+    token = create_access_token(
+        user,
+        AppConfig.JWT_SECRET_KEY,
+        AppConfig.APP_SESSION_DAYS * 24,
+        not_after=datetime.fromtimestamp(user["exp"], UTC),
+        device_key=public_key,
+    )
+    session.revoke(_request_token(), user, grace=300)
+    return jsonify({"token": token}), 200
 
 
 @bp.route("/me", methods=["GET"])
@@ -394,6 +424,7 @@ def get_me():
 
 
 @bp.route("/forgot-password", methods=["POST"])
+@rate_limit("forgot", limit=5, window_seconds=3600)
 def forgot_password():
     """Request password reset token
 
@@ -448,6 +479,7 @@ def forgot_password():
 
 
 @bp.route("/reset-password", methods=["POST"])
+@rate_limit("reset", limit=10, window_seconds=3600)
 def reset_password():
     """Reset password with token
 

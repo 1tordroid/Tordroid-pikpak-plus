@@ -19,6 +19,9 @@ from app.api.routes import (
     webdav,
 )
 
+from app.core.rate_limit import over_limit
+from app.core.session import AccountStateUnavailable
+
 logger = logging.getLogger(__name__)
 
 # Create combined API blueprint
@@ -41,6 +44,23 @@ api_bp.register_blueprint(health.bp, url_prefix='/')
 
 # Paths an outdated app must still reach (health probes, the app-check page)
 _VERSION_EXEMPT = ('/health', '/health/live', '/health/ready', '/app-check')
+
+
+# Far above what the app does (it asks every few seconds while downloads run)
+REQUESTS_PER_MINUTE = 300
+
+
+@api_bp.before_request
+def limit_requests():
+    """One address may not flood the small server."""
+    if request.path.removeprefix('/api').startswith('/health'):
+        return None
+    return over_limit("all", REQUESTS_PER_MINUTE, 60)
+
+
+@api_bp.errorhandler(AccountStateUnavailable)
+def account_state_unavailable(_e):
+    return jsonify({"error": "Service unavailable", "message": "The server can't check your account right now. Please try again in a minute."}), 503
 
 
 @api_bp.before_request

@@ -41,7 +41,7 @@ def get_webdav_applications():
             return jsonify(result)
         except Exception as e:  # noqa: BLE001
             logger.error(f"Failed to get WebDAV applications: {e}")
-            return jsonify({"error": str(e)}), 500
+            return jsonify({"error": "Something went wrong on the server. Please try again."}), 500
 
     return run_async(_async_get_webdav_applications())
 
@@ -70,7 +70,7 @@ def toggle_webdav():
             return jsonify(result)
         except Exception as e:  # noqa: BLE001
             logger.error(f"Failed to toggle WebDAV: {e}")
-            return jsonify({"error": str(e)}), 500
+            return jsonify({"error": "Something went wrong on the server. Please try again."}), 500
 
     return run_async(_async_toggle_webdav())
 
@@ -112,7 +112,7 @@ def create_webdav_application():
             return jsonify(result)
         except Exception as e:  # noqa: BLE001
             logger.error(f"Failed to create WebDAV application: {e}")
-            return jsonify({"error": str(e)}), 500
+            return jsonify({"error": "Something went wrong on the server. Please try again."}), 500
 
     return run_async(_async_create_webdav_application())
 
@@ -147,7 +147,7 @@ def delete_webdav_application():
             return jsonify(result)
         except Exception as e:  # noqa: BLE001
             logger.error(f"Failed to delete WebDAV application: {e}")
-            return jsonify({"error": str(e)}), 500
+            return jsonify({"error": "Something went wrong on the server. Please try again."}), 500
 
     return run_async(_async_delete_webdav_application())
 
@@ -193,7 +193,7 @@ def modify_webdav_application():
             return jsonify(result)
         except Exception as e:  # noqa: BLE001
             logger.error(f"Failed to modify WebDAV application: {e}")
-            return jsonify({"error": str(e)}), 500
+            return jsonify({"error": "Something went wrong on the server. Please try again."}), 500
 
     return run_async(_async_modify_webdav_application())
 

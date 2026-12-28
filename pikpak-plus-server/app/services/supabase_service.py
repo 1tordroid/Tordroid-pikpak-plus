@@ -666,6 +666,15 @@ class SupabaseService:
             logger.error(f"Error fetching user {email}: {e}")
             return None
 
+    def get_account_state(self, email: str) -> dict[str, Any] | None:
+        """What a session check needs; None if there is no such account. Raises if the database does not answer."""
+        if not self.client:
+            raise RuntimeError(SUPABASE_CLIENT_NOT_INITIALIZED)
+        rows = self.client.table("users") \
+            .select("is_admin, blocked, access_expires_at, sessions_valid_after") \
+            .eq("email", email).limit(1).execute().data
+        return cast(dict[str, Any], rows[0]) if rows else None
+
     def update_user_password(self, email: str, password_hash: str) -> bool:
         """Update user's password
 
@@ -681,7 +690,11 @@ class SupabaseService:
 
         try:
             self.client.table("users") \
-                .update({"password_hash": password_hash}) \
+                .update({
+                    "password_hash": password_hash,
+                    # Every session from before the change ends
+                    "sessions_valid_after": datetime.now(UTC).isoformat(),
+                }) \
                 .eq("email", email) \
                 .execute()
 

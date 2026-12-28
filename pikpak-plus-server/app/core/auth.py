@@ -9,7 +9,9 @@ from typing import Any
 
 import bcrypt
 import jwt
-from flask import jsonify, request
+from flask import g, jsonify, request
+
+from app.core import session
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +52,7 @@ def create_access_token(
     secret_key: str,
     expiration_hours: int = 24,
     not_after: datetime | None = None,
+    device_key: str | None = None,
 ) -> str:
     """Generate a JWT access token
 
@@ -57,6 +60,8 @@ def create_access_token(
         user_data: Dictionary containing user information (email, is_admin, etc.)
         secret_key: Secret key for signing the token
         expiration_hours: Token expiration time in hours
+        not_after: The session ends no later than this
+        device_key: Public key of the phone; the token then only works with that phone's proof
 
     Returns:
         JWT token string
@@ -71,6 +76,8 @@ def create_access_token(
         "exp": exp,
         "iat": datetime.now(UTC),
     }
+    if device_key:
+        payload["dk"] = device_key
 
     token = jwt.encode(payload, secret_key, algorithm="HS256")
     return token
@@ -120,7 +127,7 @@ def verify_reset_token(token: str, stored_token: str, expires_at: Any) -> bool:
     if not token or not stored_token:
         return False
 
-    if token != stored_token:
+    if not secrets.compare_digest(token.encode(), stored_token.encode()):
         return False
 
     if isinstance(expires_at, str):
@@ -152,10 +159,30 @@ def get_current_user():
     - access_token / token cookie (Secure, HttpOnly browser session cookies)
 
     Returns:
-        User data from token or None
+        User data from token, with today's rights, or None when the session no longer counts
     """
+    token = _request_token()
+    if not token:
+        return None
+    seen = g.get("session_user")
+    if seen is None or seen[0] != token:
+        g.session_user = seen = (token, _user_of(token))
+    return seen[1]
+
+
+def _user_of(token: str) -> dict[str, Any] | None:
     from app.core.config import AppConfig
 
+    payload = verify_access_token(token, AppConfig.JWT_SECRET_KEY)
+    if not payload or not isinstance(payload.get("email"), str):
+        return None
+    if payload.get("dk") and not session.proof_ok(token, payload["dk"], request.headers.get("X-App-Proof", "")):
+        g.proof_failed = True
+        return None
+    return session.check(token, payload)
+
+
+def _request_token() -> str | None:
     token = None
     auth_header = request.headers.get("Authorization")
     if auth_header and auth_header.startswith("Bearer "):
@@ -165,11 +192,7 @@ def get_current_user():
     elif "token" in request.cookies:
         token = request.cookies.get("token")
 
-    if not token:
-        return None
-
-    user_data = verify_access_token(token, AppConfig.JWT_SECRET_KEY)
-    return user_data
+    return token
 
 
 def _authentication_required():
@@ -182,12 +205,21 @@ def _authentication_required():
     """
     from app.core.config import AppConfig
 
-    response = jsonify(
-        {
-            "error": "Authentication required",
-            "message": "Please log in to access this resource",
-        }
-    )
+    if g.get("account_blocked"):
+        return jsonify(
+            {
+                "error": "Account blocked",
+                "message": "Your account has been blocked. You cannot perform this action.",
+            }
+        ), 403
+    body: dict[str, Any] = {
+        "error": "Authentication required",
+        "message": "Please log in to access this resource",
+    }
+    if g.get("proof_failed"):
+        # The phone's clock may be wrong: it can correct itself with our time and try once more
+        body.update(code="proof_failed", now=int(datetime.now(UTC).timestamp()))
+    response = jsonify(body)
     for name in ("access_token", "token"):
         value = request.cookies.get(name)
         if value and not verify_access_token(value, AppConfig.JWT_SECRET_KEY):

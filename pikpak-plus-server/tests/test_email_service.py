@@ -28,11 +28,8 @@ def test_email_service_unconfigured_fallback(caplog):
                 "user@example.com", "test_token_123"
             )
         assert res is False
-        assert (
-            "SMTP is not fully configured" in caplog.text
-            or "Reset token (dev only)" in caplog.text
-        )
-        assert "test_token_123" in caplog.text
+        assert "SMTP is not fully configured" in caplog.text
+        assert "test_token_123" not in caplog.text
 
 
 def test_email_service_smtp_tls_success():
@@ -124,7 +121,7 @@ def test_email_service_smtp_error_handled(caplog):
 
         assert result is False
         assert "Failed to send password reset email via SMTP" in caplog.text
-        assert "token_fail" in caplog.text  # Logged in fallback
+        assert "token_fail" not in caplog.text
 
 
 def test_user_service_integrates_email_service(memory_supabase):

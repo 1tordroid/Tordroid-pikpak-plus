@@ -331,7 +331,7 @@ def test_adversarial_get_file_service_exception_handling(
         res = test_client.get("/file/file_crash", headers=auth_headers)
         assert res.status_code == 500
         data = res.get_json()
-        assert "File storage unavailable" in data.get("error", "")
+        assert data["error"] and "File storage unavailable" not in res.text  # details stay in our log
 
 
 # ==============================================================================
@@ -389,13 +389,13 @@ def test_adversarial_non_file_endpoints_zero_regressions(test_client, auth_heade
     )
     assert res_share_post_auth.status_code == 200
 
-    # 5. Quota Endpoint (Public / Unauthenticated)
-    res_quota = test_client.get("/quota")
+    # 5. Quota and statistics need a sign-in
+    res_quota = test_client.get("/quota", headers=auth_headers)
     assert res_quota.status_code == 200
     data_quota = res_quota.get_json()
     assert "storage" in data_quota
     assert "transfer" in data_quota
 
     # 6. Statistics Endpoint
-    res_stats = test_client.get("/statistics")
+    res_stats = test_client.get("/statistics", headers=auth_headers)
     assert res_stats.status_code == 200

@@ -218,7 +218,7 @@ def get_tasks():
 
     except Exception as e:  # noqa: BLE001
         logger.error(f"Failed to fetch tasks: {e}")
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Something went wrong on the server. Please try again."}), 500
 
 
 @bp.route("/task/<int:task_id>", methods=["GET"])

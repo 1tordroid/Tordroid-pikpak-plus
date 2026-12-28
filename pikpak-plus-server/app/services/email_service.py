@@ -64,21 +64,18 @@ class EmailService:
             reset_token: Generated password reset token
 
         Returns:
-            True if sent via SMTP, False if logged or delivery failed
+            True if sent via SMTP, False if not configured or delivery failed
         """
         reset_link = f"{self.frontend_url}/reset-password?token={reset_token}"
         expiry_hours = AppConfig.PASSWORD_RESET_TOKEN_EXPIRATION_HOURS
 
         host = self.smtp_host
-        # If SMTP is not configured, fall back to safe development logging
+        # Not configured: nothing is sent. The link is never logged; it would open the account.
         if not self.is_configured or not host:
             logger.warning(
                 "SMTP is not fully configured (SMTP_HOST/USER/PASSWORD). "
-                "Password reset link for %s: %s",
-                to_email,
-                reset_link,
+                "No password reset email was sent."
             )
-            logger.info("Reset token (dev only): %s", reset_token)
             return False
 
         subject = "Reset Your Tordroid Plus Password"
@@ -120,7 +117,6 @@ class EmailService:
             logger.error(
                 "Failed to send password reset email via SMTP to %s: %s", to_email, e
             )
-            logger.info("Reset link fallback (dev log): %s", reset_link)
             return False
 
     def _build_plain_text_body(self, reset_link: str, expiry_hours: int) -> str:

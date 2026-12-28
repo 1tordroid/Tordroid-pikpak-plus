@@ -5,9 +5,9 @@ Covers: GET /quota, GET /cleanup/status.
 from __future__ import annotations
 
 
-def test_get_quota_success_and_caching(test_client, memory_cache):
+def test_get_quota_success_and_caching(test_client, memory_cache, auth_headers):
     """Test retrieving quota information and verifying cache population."""
-    res = test_client.get("/quota")
+    res = test_client.get("/quota", headers=auth_headers)
     assert res.status_code == 200
     data = res.get_json()
     assert "storage" in data
@@ -21,15 +21,15 @@ def test_get_quota_success_and_caching(test_client, memory_cache):
     assert cached_val["storage"]["quota"]["limit"] == "1099511627776"
 
     # Subsequent request should succeed from cache
-    res2 = test_client.get("/quota")
+    res2 = test_client.get("/quota", headers=auth_headers)
     assert res2.status_code == 200
     data2 = res2.get_json()
     assert data2["storage"]["quota"]["limit"] == "1099511627776"
 
 
-def test_cleanup_status(test_client, memory_redis):
+def test_cleanup_status(test_client, memory_redis, auth_headers):
     """Test retrieving cleanup scheduler status."""
-    res = test_client.get("/cleanup/status")
+    res = test_client.get("/cleanup/status", headers=auth_headers)
     assert res.status_code == 200
     data = res.get_json()
     assert "scheduler_running" in data

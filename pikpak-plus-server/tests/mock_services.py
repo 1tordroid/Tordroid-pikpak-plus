@@ -76,6 +76,9 @@ class MemorySupabaseService:
         email_clean = email.strip().lower()
         return self.users.get(email_clean)
 
+    def get_account_state(self, email: str) -> dict[str, Any] | None:
+        return self.get_user_by_email(email)
+
     # Family invite codes
     def set_user_access_expiry(self, email: str, access_expires_at: str | None) -> bool:
         self.users[email.strip().lower()]["access_expires_at"] = access_expires_at
@@ -134,6 +137,7 @@ class MemorySupabaseService:
         email_clean = email.strip().lower()
         if email_clean in self.users:
             self.users[email_clean]["password_hash"] = password_hash
+            self.users[email_clean]["sessions_valid_after"] = datetime.now(UTC).isoformat()
             return True
         return False
 
@@ -672,15 +676,19 @@ class MockPikPakService:
             "next_page_token": "",
         }
 
-    async def get_file(self, file_id: str) -> dict[str, Any]:
+    last_folder = ""
+
+    async def get_file(self, file_id: str, raw: bool = False) -> dict[str, Any]:
         return {
             "id": file_id,
+            "parent_id": self.last_folder,  # everything lies in the caller's own folder
             "name": "sample.mp4",
             "size": 1048576,
             "created_time": datetime.now(UTC).isoformat(),
         }
 
     async def create_folder(self, name: str, parent_id: str = "") -> dict[str, Any]:
+        self.last_folder = f"folder_{name}"
         return {
             "id": f"folder_{name}",
             "name": name,

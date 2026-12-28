@@ -10,6 +10,7 @@ from flask import Blueprint, jsonify
 from app.api.utils.async_helpers import run_async
 from app.api.utils.dependencies import get_pikpak_service, get_supabase_service
 from app.core.auth import require_auth, get_current_user
+from app.services.family_files import may_open
 from app.services.user_service import UserService
 
 logger = logging.getLogger(__name__)
@@ -130,6 +131,8 @@ def get_media(file_id: str):
                 }), 403
 
             pikpak_service = get_pikpak_service()
+            if not await may_open(pikpak_service, get_supabase_service(), user_data, file_id):
+                return jsonify({"error": "Not found", "message": "That file is not in your files"}), 404
             details = await pikpak_service.get_file_details(file_id)
 
             if details.get('kind') == FOLDER_KIND:

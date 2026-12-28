@@ -6,6 +6,7 @@ import redis
 from flask import Blueprint, jsonify, request
 
 from app.api.utils.dependencies import get_supabase_service
+from app.core.auth import require_auth
 from app.core.config import AppConfig
 
 logger = logging.getLogger(__name__)
@@ -40,6 +41,7 @@ def _get_statistics_schedule_info():
 
 
 @bp.route('/statistics', methods=['GET'])
+@require_auth
 def get_statistics():
     """Get daily statistics history with schedule info"""
     try:
@@ -68,10 +70,11 @@ def get_statistics():
         })
     except Exception as e:
         logger.error(f"Failed to fetch statistics: {e}")
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Something went wrong on the server. Please try again."}), 500
 
 
 @bp.route('/statistics/status', methods=['GET'])
+@require_auth
 def get_statistics_status():
     """Get statistics collection schedule status"""
     try:
@@ -79,4 +82,4 @@ def get_statistics_status():
         return jsonify(schedule_info)
     except Exception as e:
         logger.error(f"Failed to fetch statistics status: {e}")
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Something went wrong on the server. Please try again."}), 500

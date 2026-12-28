@@ -75,9 +75,9 @@ def test_system_config(test_client):
     assert data["max_file_size_gb"] == 25.0
 
 
-def test_statistics_default_limit(test_client):
+def test_statistics_default_limit(test_client, auth_headers):
     """Test getting statistics with default limit."""
-    res = test_client.get("/statistics")
+    res = test_client.get("/statistics", headers=auth_headers)
     assert res.status_code == 200
     data = res.get_json()
     assert "data" in data
@@ -86,29 +86,29 @@ def test_statistics_default_limit(test_client):
     assert len(data["data"]) >= 1
 
 
-def test_statistics_custom_limit(test_client):
+def test_statistics_custom_limit(test_client, auth_headers):
     """Test getting statistics with valid custom limit."""
-    res = test_client.get("/statistics?limit=5")
+    res = test_client.get("/statistics?limit=5", headers=auth_headers)
     assert res.status_code == 200
     data = res.get_json()
     assert "data" in data
 
 
-def test_statistics_invalid_limit(test_client):
+def test_statistics_invalid_limit(test_client, auth_headers):
     """Test statistics limit validation: negative, zero, excessive, non-integer."""
-    res_zero = test_client.get("/statistics?limit=0")
+    res_zero = test_client.get("/statistics?limit=0", headers=auth_headers)
     assert res_zero.status_code == 400
 
-    res_huge = test_client.get("/statistics?limit=1000")
+    res_huge = test_client.get("/statistics?limit=1000", headers=auth_headers)
     assert res_huge.status_code == 400
 
-    res_alpha = test_client.get("/statistics?limit=invalid")
+    res_alpha = test_client.get("/statistics?limit=invalid", headers=auth_headers)
     assert res_alpha.status_code == 400
 
 
-def test_statistics_status(test_client):
+def test_statistics_status(test_client, auth_headers):
     """Test statistics schedule status endpoint."""
-    res = test_client.get("/statistics/status")
+    res = test_client.get("/statistics/status", headers=auth_headers)
     assert res.status_code == 200
     data = res.get_json()
     assert "scheduler_running" in data

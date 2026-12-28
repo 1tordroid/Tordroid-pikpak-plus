@@ -235,7 +235,7 @@ async def test_captcha_action_mismatch_prevention():
 
 
 @pytest.mark.asyncio
-async def test_quota_route_rate_limit_handling(monkeypatch):
+async def test_quota_route_rate_limit_handling(monkeypatch, auth_headers):
     """Test that quota route returns HTTP 429 when RateLimitError occurs."""
     from app.api.routes.quota import bp
     from flask import Flask
@@ -254,7 +254,7 @@ async def test_quota_route_rate_limit_handling(monkeypatch):
     monkeypatch.setattr("app.api.routes.quota.get_cache_manager", lambda: mock_cache)
 
     with app.test_client() as test_client:
-        resp = test_client.get("/quota")
+        resp = test_client.get("/quota", headers=auth_headers)
         assert resp.status_code == 429
         data = resp.get_json()
         assert data["error"] == "Rate limit cooldown active"
@@ -262,7 +262,7 @@ async def test_quota_route_rate_limit_handling(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_quota_route_serves_stale_cache_on_rate_limit(monkeypatch):
+async def test_quota_route_serves_stale_cache_on_rate_limit(monkeypatch, auth_headers):
     """Test that quota route falls back to stale cache when RateLimitError occurs."""
     from app.api.routes.quota import bp
     from flask import Flask
@@ -287,7 +287,7 @@ async def test_quota_route_serves_stale_cache_on_rate_limit(monkeypatch):
     monkeypatch.setattr("app.api.routes.quota.get_cache_manager", lambda: mock_cache)
 
     with app.test_client() as test_client:
-        resp = test_client.get("/quota")
+        resp = test_client.get("/quota", headers=auth_headers)
         assert resp.status_code == 200
         data = resp.get_json()
         assert "storage" in data

@@ -3,6 +3,7 @@ Pytest configuration and hermetic mock fixtures for pikpak-plus-server tests.
 """
 from __future__ import annotations
 
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -99,18 +100,27 @@ def webdav_sample_data() -> dict[str, Any]:
 # Route Integration Test Fixtures
 # ==============================================================================
 
+@cache
+def _hashed(password: str) -> str:
+    """bcrypt is slow on purpose; once per run is enough for the seeded users."""
+    from app.core.auth import hash_password
+
+    return hash_password(password)
+
+
 @pytest.fixture
 def memory_supabase():
     """Provides an isolated, in-memory SupabaseService with default test users."""
-    from app.core.auth import hash_password
     from tests.mock_services import MemorySupabaseService
 
     service = MemorySupabaseService()
     # Seed default test users
-    service.create_user("user@example.com", hash_password("userPassword123"), is_admin=False)
-    service.create_user("admin@example.com", hash_password("adminPassword123"), is_admin=True)
-    service.create_user("blocked@example.com", hash_password("userPassword123"), is_admin=False)
+    service.create_user("user@example.com", _hashed("userPassword123"), is_admin=False)
+    service.create_user("admin@example.com", _hashed("adminPassword123"), is_admin=True)
+    service.create_user("blocked@example.com", _hashed("userPassword123"), is_admin=False)
     service.update_user_blocked_status("blocked@example.com", True)
+    for name in ("other_user", "victim_user", "user_a", "user_b"):
+        service.create_user(f"{name}@example.com", _hashed("x"))
     # Family invite code used by the auth tests (sign-up upper-cases codes)
     service.create_invite_code(
         {"code": "TEST-FAMILY-INVITE", "access_days": 30, "max_uses": 100, "expires_at": None}

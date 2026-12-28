@@ -244,27 +244,27 @@ def test_route_admin_users_pagination_boundaries(test_client, admin_headers):
     assert res.status_code == 400
 
 
-def test_route_statistics_limit_boundaries(test_client):
+def test_route_statistics_limit_boundaries(test_client, auth_headers):
     """Stress-test /statistics limit parameter boundaries (1 to 365)."""
     # Boundary valid: limit=1
-    res = test_client.get("/statistics?limit=1")
+    res = test_client.get("/statistics?limit=1", headers=auth_headers)
     assert res.status_code == 200
 
     # Boundary valid: limit=365
-    res = test_client.get("/statistics?limit=365")
+    res = test_client.get("/statistics?limit=365", headers=auth_headers)
     assert res.status_code == 200
 
     # Boundary invalid: limit=0
-    res = test_client.get("/statistics?limit=0")
+    res = test_client.get("/statistics?limit=0", headers=auth_headers)
     assert res.status_code == 400
     assert "limit" in res.get_json()["error"].lower()
 
     # Boundary invalid: limit=366
-    res = test_client.get("/statistics?limit=366")
+    res = test_client.get("/statistics?limit=366", headers=auth_headers)
     assert res.status_code == 400
 
     # Boundary invalid: non-int
-    res = test_client.get("/statistics?limit=invalid")
+    res = test_client.get("/statistics?limit=invalid", headers=auth_headers)
     assert res.status_code == 400
 
 

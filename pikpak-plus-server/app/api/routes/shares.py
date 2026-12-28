@@ -7,6 +7,7 @@ from flask import Blueprint, jsonify, request
 from app.api.utils.async_helpers import run_async
 from app.api.utils.dependencies import get_pikpak_service, get_supabase_service
 from app.core.auth import get_current_user, require_auth
+from app.services.family_files import may_open
 from app.services.user_service import UserService
 from app.utils.validators import get_json_body, sanitize_identifier, validate_pagination
 
@@ -113,6 +114,9 @@ def create_share():
             logger.info(f"Share request for file: {file_id} (file_name: {file_name})")
 
             # Check for existing share (global deduplication)
+            if not await may_open(get_pikpak_service(), get_supabase_service(), user_data, file_id):
+                return jsonify({"error": "Not found", "message": "That file is not in your files"}), 404
+
             existing_share = _check_existing_share(file_id)
             if existing_share:
                 # Ensure the user's activity log records this share
@@ -136,7 +140,7 @@ def create_share():
             return jsonify(result)
         except Exception as e:
             logger.error(f"Failed to create share: {e}")
-            return jsonify({"error": str(e)}), 500
+            return jsonify({"error": "Something went wrong on the server. Please try again."}), 500
 
     return run_async(_async_create_share())
 
@@ -176,7 +180,7 @@ def list_shares():
         return jsonify(result), 200
     except Exception as e:
         logger.error(f"Failed to list shares: {e}")
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Something went wrong on the server. Please try again."}), 500
 
 
 @bp.route('/shares/bulk', methods=['DELETE'])
@@ -284,4 +288,4 @@ def delete_share(share_id: str):
         return jsonify({"success": True, "message": "Share link deleted successfully"}), 200
     except Exception as e:
         logger.error(f"Failed to delete share {share_id}: {e}")
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Something went wrong on the server. Please try again."}), 500

@@ -12,6 +12,7 @@ from app.core.auth import (
     verify_reset_token,
 )
 from app.core.config import AppConfig
+from app.core.session import forget_account
 from app.services.email_service import EmailService
 
 logger = logging.getLogger(__name__)
@@ -184,6 +185,7 @@ class UserService:
 
         # Update password
         self.supabase_service.update_user_password(user["email"], password_hash)
+        forget_account(user["email"])
 
         # Clear reset token
         self.supabase_service.clear_password_reset_token(user["email"])
@@ -202,6 +204,7 @@ class UserService:
             True if user was blocked successfully
         """
         self.supabase_service.update_user_blocked_status(email, True)
+        forget_account(email)
         logger.info(f"User blocked: {email}")
         return True
 
@@ -215,6 +218,7 @@ class UserService:
             True if user was unblocked successfully
         """
         self.supabase_service.update_user_blocked_status(email, False)
+        forget_account(email)
         logger.info(f"User unblocked: {email}")
         return True
 
@@ -252,6 +256,7 @@ class UserService:
         start = max(current, now)
         new_end = (start + timedelta(days=days)).isoformat()
         self.supabase_service.set_user_access_expiry(email, new_end)
+        forget_account(email)
         logger.info(f"Access for {email} extended by {days} days")
         return new_end
 
@@ -274,6 +279,7 @@ class UserService:
         else:
             raise ValueError("action must be extend, unlimited or end")
         self.supabase_service.set_user_access_expiry(email, new_end)
+        forget_account(email)
         logger.info(f"Access for {email} set to {new_end or 'no limit'}")
         return new_end
 
@@ -412,6 +418,7 @@ class UserService:
                 raise ValueError("Cannot delete the last admin user")
 
         self.supabase_service.delete_user(email)
+        forget_account(email)
         logger.info(f"Admin deleted user: {email}")
 
         return {"message": "User deleted successfully", "email": email}
@@ -439,6 +446,7 @@ class UserService:
                 raise ValueError("Cannot remove admin status from the last admin user")
 
         self.supabase_service.update_user_admin_status(email, is_admin)
+        forget_account(email)
         logger.info(f"Admin updated role for {email}: is_admin={is_admin}")
 
         return {
@@ -466,6 +474,7 @@ class UserService:
 
         password_hash = hash_password(new_password)
         self.supabase_service.update_user_password(email, password_hash)
+        forget_account(email)
         logger.info(f"Admin reset password for user: {email}")
 
         return {"message": "Password reset successfully", "email": email}

@@ -68,6 +68,34 @@ async def file_in_folder(pikpak, file_id: str, folder_id: str) -> dict[str, Any]
     return None
 
 
+async def may_open(pikpak, supabase, user: dict[str, Any], file_id: str) -> bool:
+    """Whether this file is the person's own: in their folder, or the result of a link they added."""
+    from app.api.utils.dependencies import get_redis_client
+
+    if user.get("is_admin"):
+        return True
+    email = user["email"]
+    key = f"own:{email}:{file_id}"
+    redis_client = get_redis_client()
+    try:
+        if redis_client and redis_client.get(key):
+            return True
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"Ownership cache unavailable: {e}")
+    root_id = await ensure_user_folder(pikpak, supabase, email)
+    own = file_id == root_id or await file_in_folder(pikpak, file_id, root_id) is not None
+    if not own:
+        # Downloads from before personal folders lie elsewhere in the drive
+        rows = supabase.get_user_tasks(email, 0, 500).get("data") or []
+        own = any((row.get("data") or {}).get("file_id") == file_id for row in rows)
+    if own and redis_client:
+        try:
+            redis_client.setex(key, 3600, "1")
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"Ownership cache unavailable: {e}")
+    return own
+
+
 def public_item(item: dict[str, Any]) -> dict[str, Any]:
     """Only the fields the app shows."""
     return {

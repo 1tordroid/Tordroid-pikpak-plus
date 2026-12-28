@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import re
 import threading
 import uuid
 from contextvars import ContextVar
@@ -26,13 +27,17 @@ __all__ = ["celery_app", "correlation_id", "create_app"]
 correlation_id: ContextVar[str] = ContextVar("correlation_id", default="")
 
 
+# Logs keep only the first two letters of an address
+EMAIL = re.compile(r"([\w.+-]{1,2})[\w.+-]*@")
+
+
 class StructuredLogger(logging.Formatter):
     def format(self, record):
         log_data = {
             "timestamp": self.formatTime(record),
             "level": record.levelname,
             "logger": record.name,
-            "message": record.getMessage(),
+            "message": EMAIL.sub(r"\1***@", record.getMessage()),
             "correlation_id": correlation_id.get(),
             "module": record.module,
             "function": record.funcName,
@@ -40,7 +45,7 @@ class StructuredLogger(logging.Formatter):
         }
 
         if record.exc_info:
-            log_data["exception"] = self.formatException(record.exc_info)
+            log_data["exception"] = EMAIL.sub(r"\1***@", self.formatException(record.exc_info))
 
         return json.dumps(log_data)
 
@@ -91,6 +96,7 @@ def create_app():
 
     app = Flask(__name__)
     app.config.from_object(AppConfig())
+    app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024  # requests are small JSON
     allowed_origins = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
