@@ -27,8 +27,28 @@ __all__ = ["celery_app", "correlation_id", "create_app"]
 correlation_id: ContextVar[str] = ContextVar("correlation_id", default="")
 
 
-# Logs keep only the first two letters of an address
-EMAIL = re.compile(r"([\w.+-]{1,2})[\w.+-]*@")
+# An address, also as it looks inside a URL (%40)
+EMAIL = re.compile(r"""[^\s@"<>(),;:/=|\[\]{}]{1,64}(?:@|%40)[^\s@"'<>(),;:/|\[\]{}?&]+""")
+_plain_record = logging.LogRecord
+
+
+def _record_without_addresses(*args, **kwargs):
+    """Every handler gets its records from here, also the ones Celery and gunicorn set up"""
+    record = _plain_record(*args, **kwargs)
+    try:
+        message = record.getMessage()
+    except Exception:  # noqa: BLE001 - a wrong format string is reported by the handler
+        return record
+    clean = EMAIL.sub("[user]", message)
+    if clean != message:
+        record.msg, record.args = clean, None
+    if record.exc_info and record.exc_info[0]:
+        # Formatters reuse exc_text instead of writing the traceback again
+        record.exc_text = EMAIL.sub("[user]", logging.Formatter().formatException(record.exc_info))
+    return record
+
+
+logging.setLogRecordFactory(_record_without_addresses)
 
 
 class StructuredLogger(logging.Formatter):
@@ -37,15 +57,15 @@ class StructuredLogger(logging.Formatter):
             "timestamp": self.formatTime(record),
             "level": record.levelname,
             "logger": record.name,
-            "message": EMAIL.sub(r"\1***@", record.getMessage()),
+            "message": record.getMessage(),
             "correlation_id": correlation_id.get(),
             "module": record.module,
             "function": record.funcName,
             "line": record.lineno,
         }
 
-        if record.exc_info:
-            log_data["exception"] = EMAIL.sub(r"\1***@", self.formatException(record.exc_info))
+        if record.exc_text:
+            log_data["exception"] = record.exc_text
 
         return json.dumps(log_data)
 
