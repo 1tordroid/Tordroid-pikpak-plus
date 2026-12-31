@@ -68,6 +68,9 @@
     "unrs-resolver@1.11.1": true
   },
   "overrides": {
-    "serialize-javascript": "^7.1.4"
+    "serialize-javascript": "^7.1.4",
+    "@ducanh2912/next-pwa": {
+      "semver": "^7.8.6"
+    }
   }
 }
