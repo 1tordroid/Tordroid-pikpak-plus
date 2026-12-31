@@ -7,6 +7,7 @@ import logging
 import re
 import unicodedata
 from difflib import SequenceMatcher
+from time import monotonic
 from typing import Any
 from urllib.parse import quote
 
@@ -22,6 +23,8 @@ DETAILS = "https://v3-cinemeta.strem.io/meta/{kind}/{imdb}.json"
 WIKIDATA = "https://query.wikidata.org/sparql"
 HIT_TTL = 30 * 24 * 3600
 MISS_TTL = 24 * 3600
+RETRY_TTL = 3600
+WIKIDATA_SECONDS = 15  # for all titles of one load together
 MAX_LOOKUPS = 40
 MAX_DEPTH = 3
 
@@ -75,20 +78,23 @@ def parse_media_name(name: str) -> dict[str, Any]:
     }
 
 
-# What phones, chats and families call their own videos
-_OWN_VIDEO = re.compile(
-    r"\b(?:VID|MOV|PXL|IMG|DSC|DJI|GOPR|GX|MVI|WA)[-_ ]?\d{3,}|\b(?:whatsapp|screen ?record\w*|screenrecorder|birthday|anniversary"
-    r"|wedding|my (?:video|movie|family))\b|\b(?:19|20)\d\d[-_. ](?:0\d|1[0-2])[-_. ][0-3]\d\b",
-    re.I,
-)
+# What phones and chats call their videos
+_CAMERA = re.compile(r"\b(?:VID|MOV|PXL|IMG|DSC|DJI|GOPR|GX|MVI|WA)[-_ ]?\d{3,}|\b(?:whatsapp|screen ?record\w*|screenrecorder)\b", re.I)
+# What families call them, and full dates. Films do too, so a release's source or an episode number outweighs it
+_FAMILY = re.compile(
+    r"\b(?:birthday|anniversary|wedding|my (?:video|movie|family))\b|\b(?:19|20)\d\d[-_. ](?:0\d|1[0-2])[-_. ][0-3]\d\b", re.I)
+_SOURCE = re.compile(r"\b(?:web-?dl|webrip|blu-?ray|brrip|bdrip|hdrip|dvdrip|hdtv|remux)\b", re.I)
 
 
 def is_release_name(name: str) -> bool:
     """A name films and shows are passed around with. Any other may be private and is asked about nowhere."""
     text = re.sub(r"[._]", " ", name or "")
-    if _JUNK.search(text) or any(rx.search(text) for rx in _EPISODE):
+    if _CAMERA.search(name or "") or _CAMERA.search(text):
+        return False
+    # The last pattern, a bare "S23", is a phone as often as a season
+    if _SOURCE.search(text) or any(rx.search(text) for rx in _EPISODE[:-1]):
         return True
-    return bool(_YEAR.search(text, 1)) and not _OWN_VIDEO.search(name) and not _OWN_VIDEO.search(text)
+    return bool(_JUNK.search(text) or _YEAR.search(text, 1)) and not _FAMILY.search(text)
 
 
 def is_video(item: dict[str, Any]) -> bool:
@@ -145,8 +151,15 @@ def best_match(metas: list[dict[str, Any]], kind: str, title: str, year: int | N
     return min(ranked, key=lambda r: r[:4])[4] if ranked else None
 
 
-async def _fetch(client: httpx.AsyncClient, kind: str, title: str, year: int | None) -> dict[str, Any] | None:
-    """Best Cinemeta match ({} when none); None when Cinemeta could not be reached."""
+class _OtherNames:
+    """Wikidata within one load: two questions at a time, and none after a failure or when the time is up."""
+
+    def __init__(self):
+        self.slots, self.until = asyncio.Semaphore(2), monotonic() + WIKIDATA_SECONDS
+
+
+async def _fetch(client: httpx.AsyncClient, wikidata: _OtherNames, kind: str, title: str, year: int | None) -> dict[str, Any] | None:
+    """Best Cinemeta match ({} when none, {"again": True} when Wikidata did not answer); None when Cinemeta could not be reached."""
     try:
         res = await client.get(CINEMETA.format(kind=kind, q=quote(title, safe="")))
         res.raise_for_status()
@@ -154,7 +167,12 @@ async def _fetch(client: httpx.AsyncClient, kind: str, title: str, year: int | N
     except (httpx.HTTPError, ValueError) as e:
         logger.warning(f"Cinemeta lookup failed for {kind} {title!r}: {e}")
         return None
-    best = best_match(metas, kind, title, year) or await _by_other_name(client, metas, kind, title, year)
+    best = best_match(metas, kind, title, year)
+    if best is None:
+        try:
+            best = await _by_other_name(client, wikidata, metas, kind, title, year)
+        except LookupError:
+            return {"again": True}
     if best is None:
         return {}
     imdb = best.get("imdb_id") or best.get("id")
@@ -170,20 +188,26 @@ async def _fetch(client: httpx.AsyncClient, kind: str, title: str, year: int | N
     }
 
 
-async def _by_other_name(client, metas, kind: str, title: str, year: int | None) -> dict[str, Any] | None:
-    """The first result when Wikidata knows it under this title too: "La casa de papel" is Money Heist."""
+async def _by_other_name(client, wikidata: _OtherNames, metas, kind: str, title: str, year: int | None) -> dict[str, Any] | None:
+    """The first result when Wikidata knows it under this title too: "La casa de papel" is Money Heist.
+
+    LookupError when Wikidata did not answer."""
     first = metas[0] if metas else {}
     imdb, got = str(first.get("imdb_id") or first.get("id") or ""), _year_of(first)
     if not re.fullmatch(r"tt\d{1,10}", imdb) or (kind == "movie" and year and got and abs(year - got) > 1):
         return None
     query = f'SELECT ?n WHERE {{ ?f wdt:P345 "{imdb}". {{ ?f rdfs:label ?n }} UNION {{ ?f skos:altLabel ?n }} UNION {{ ?f wdt:P1476 ?n }} }}'
-    try:
-        res = await client.get(WIKIDATA, params={"query": query, "format": "json"}, headers={"User-Agent": "TordroidPlus/2"}, timeout=8.0)
-        res.raise_for_status()
-        names = {_plain(row["n"]["value"]) for row in res.json()["results"]["bindings"]}
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
-        logger.warning(f"Other names of {imdb} not found: {e!r}")
-        return None
+    async with wikidata.slots:
+        if monotonic() >= wikidata.until:
+            raise LookupError(imdb)
+        try:
+            res = await client.get(WIKIDATA, params={"query": query, "format": "json"}, headers={"User-Agent": "TordroidPlus/2"}, timeout=4.0)
+            res.raise_for_status()
+            names = {_plain(row["n"]["value"]) for row in res.json()["results"]["bindings"]}
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+            logger.warning(f"Other names of {imdb} not found: {e!r}")
+            wikidata.until = 0
+            raise LookupError(imdb) from e
     return first if _plain(title) in names else None
 
 
@@ -217,11 +241,11 @@ async def lookup_all(cache_manager, keys: set[tuple]) -> dict[tuple, dict[str, A
     todo = todo[:MAX_LOOKUPS]  # the rest are filled on a later load
     if not todo:
         return found
-    sem = asyncio.Semaphore(8)
+    sem, wikidata = asyncio.Semaphore(8), _OtherNames()
 
     async def one(client, key):
         async with sem:
-            return key, await _fetch(client, *key)
+            return key, await _fetch(client, wikidata, *key)
 
     async with httpx.AsyncClient(timeout=5.0) as client:
         results = await asyncio.gather(*(one(client, k) for k in todo))
@@ -230,8 +254,9 @@ async def lookup_all(cache_manager, keys: set[tuple]) -> dict[tuple, dict[str, A
             continue  # Cinemeta down: do not cache, try again next time
         if cache_manager:
             # Without its details a title is asked for again tomorrow
-            complete = bool(meta) and meta["genres"] is not None
-            cache_manager.set(f"cinemeta3:{kind}:{title.lower()}:{year or ''}", meta, HIT_TTL if complete else MISS_TTL)
+            complete = meta.get("genres") is not None
+            miss = RETRY_TTL if meta.get("again") else MISS_TTL
+            cache_manager.set(f"cinemeta3:{kind}:{title.lower()}:{year or ''}", meta, HIT_TTL if complete else miss)
         found[(kind, title, year)] = meta
     return found
 
@@ -250,14 +275,20 @@ async def build_catalog(files: list[tuple], cache_manager) -> tuple[dict[str, li
     """The catalogue, and whether every title was looked up (False: some wait for a later load)."""
     movies, shows, other = {}, {}, []
     for f, folders in files:
-        p = parse_media_name(f.get("name") or "")
+        name = f.get("name") or ""
+        p = parse_media_name(name)
+        release = bool(p["title"]) and (is_release_name(name) or any(
+            # "Inception.mkv" in "Inception (2010) BluRay": a folder speaks only for a file of its own title
+            is_release_name(d) and _plain(parse_media_name(d)["title"] or "") == _plain(p["title"]) for d in folders
+        ) and not _CAMERA.search(name))
         # "S01E02.mkv" in "Show Name (2019)/Season 1": the nearest named folder names the show
         for folder in reversed(folders):
             if p["title"]:
                 break
             fp = parse_media_name(folder)
             p.update(title=fp["title"], year=p["year"] or fp["year"])
-        if not p["title"] or not any(is_release_name(n) for n in (f.get("name") or "", *folders)):
+            release = is_release_name(f"{folder} {name}")
+        if not p["title"] or not release:
             other.append(_file(f))
         elif p["type"] == "series":
             show = shows.setdefault(p["title"].lower(), {"title": p["title"], "year": p["year"], "episodes": []})

@@ -180,6 +180,8 @@ def test_best_match(kind, title, year, names, expected):
     ("My.Best.Friends.Wedding.1997.BluRay.mkv", True),
     ("VID_20240115_101500.mp4", False), ("WhatsApp Video 2024-01-15 at 10.15.mp4", False), ("Birthday 2024.mp4", False),
     ("Riya school play.mp4", False), ("Trip 2023-08-04.mov", False), ("PXL_20230804_1.mp4", False),
+    ("Riya birthday 4k.mp4", False), ("Our wedding 1080p.mp4", False), ("VID_20240115_101500_4K.mp4", False), ("IMG_1234 1080p.mov", False),
+    ("WhatsApp Video 2024-01-15 at 10.15 720p.mp4", False), ("Samsung S23 Riya beach.mp4", False), ("The.Show.2024.01.15.1080p.WEB-DL.mkv", True),
 ])
 def test_private_names_are_no_films(name, expected):
     from app.services.catalog import is_release_name
@@ -199,6 +201,42 @@ def test_local_name_finds_the_film(test_client, mock_pikpak, memory_supabase, me
     mock_api.get(url__startswith="https://query.wikidata.org/").mock(return_value=httpx.Response(
         200, json={"results": {"bindings": [{"n": {"value": known}}]}}))
     assert test_client.get("/catalog", headers=user).get_json()["shows"][0]["poster"] == poster
+
+
+@pytest.mark.parametrize("folder, name, title", [
+    ("Goa trip 2023", "Riya at the beach.mp4", None), ("Riya birthday", "1080p.mp4", None), ("Riya birthday", "IMG_1234.mp4", None),
+    ("Inception (2010) 1080p", "Inception.mp4", "Inception"), ("Dark (2017)", "S01E02.mkv", "Dark"),
+])
+def test_a_folder_does_not_speak_for_private_videos(folder, name, title):
+    import asyncio
+    from unittest.mock import patch
+
+    from app.services import catalog
+
+    asked = []
+
+    async def nothing(_cache, keys):
+        asked.extend(k[1] for k in keys)
+        return {}
+
+    with patch.object(catalog, "lookup_all", nothing):
+        asyncio.run(catalog.build_catalog([({"id": "1", "name": name}, (folder,))], None))
+    assert asked == ([title] if title else [])
+
+
+def test_wikidata_down_is_asked_once_and_again_in_an_hour(memory_cache, mock_api):
+    import asyncio
+
+    from app.services import catalog
+
+    mock_api.get(url__startswith="https://v3-cinemeta.strem.io/").mock(return_value=httpx.Response(
+        200, json={"metas": [{"id": "tt6468322", "name": "Money Heist"}]}))
+    wikidata = mock_api.get(url__startswith="https://query.wikidata.org/").mock(return_value=httpx.Response(429))
+    keys = {("series", f"Unknown {n}", None) for n in "abcdefgh"}
+    found = asyncio.run(catalog.lookup_all(memory_cache, keys))
+    assert len(found) == 8 and not any(m.get("poster") for m in found.values())
+    assert wikidata.call_count <= 2
+    assert memory_cache.get_ttl("cinemeta3:series:unknown a:") <= 3600
 
 
 def test_a_cache_time_of_nothing_forgets():
