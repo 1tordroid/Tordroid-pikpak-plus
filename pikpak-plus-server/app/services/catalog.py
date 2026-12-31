@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 VIDEO_EXTS = {"mp4", "mkv", "avi", "mov", "m4v", "webm", "ts", "wmv", "flv"}
 CINEMETA = "https://v3-cinemeta.strem.io/catalog/{kind}/top/search={q}.json"
 DETAILS = "https://v3-cinemeta.strem.io/meta/{kind}/{imdb}.json"
+WIKIDATA = "https://query.wikidata.org/sparql"
 HIT_TTL = 30 * 24 * 3600
 MISS_TTL = 24 * 3600
 MAX_LOOKUPS = 40
@@ -74,22 +75,40 @@ def parse_media_name(name: str) -> dict[str, Any]:
     }
 
 
+# What phones, chats and families call their own videos
+_OWN_VIDEO = re.compile(
+    r"\b(?:VID|MOV|PXL|IMG|DSC|DJI|GOPR|GX|MVI|WA)[-_ ]?\d{3,}|\b(?:whatsapp|screen ?record\w*|screenrecorder|birthday|anniversary"
+    r"|wedding|my (?:video|movie|family))\b|\b(?:19|20)\d\d[-_. ](?:0\d|1[0-2])[-_. ][0-3]\d\b",
+    re.I,
+)
+
+
+def is_release_name(name: str) -> bool:
+    """A name films and shows are passed around with. Any other may be private and is asked about nowhere."""
+    text = re.sub(r"[._]", " ", name or "")
+    if _JUNK.search(text) or any(rx.search(text) for rx in _EPISODE):
+        return True
+    return bool(_YEAR.search(text, 1)) and not _OWN_VIDEO.search(name) and not _OWN_VIDEO.search(text)
+
+
 def is_video(item: dict[str, Any]) -> bool:
     name = (item.get("name") or "").lower()
     return name.rsplit(".", 1)[-1] in VIDEO_EXTS or (item.get("mime_type") or "").startswith("video/")
 
 
-async def walk_videos(pikpak_service, folder_id: str, depth: int = 0, folders: tuple = ()) -> list[tuple]:
-    """(file, folder names from the top down) for every video under folder_id, up to MAX_DEPTH sub-folders down."""
+async def walk_videos(pikpak_service, folder_id: str, depth: int = 0, folders: tuple = (), top: str = "") -> list[tuple]:
+    """(file, folder names from the top down) for every video under folder_id, up to MAX_DEPTH sub-folders down.
+
+    Each file carries the id of its outermost folder as "top" ("" when it is in none)."""
     out, token = [], None
     while True:
         page = await pikpak_service.list_files(size=200, parent_id=folder_id, next_page_token=token)
         for f in page.get("files", []):
             if f.get("kind") == FOLDER_KIND:
                 if depth < MAX_DEPTH:
-                    out += await walk_videos(pikpak_service, f["id"], depth + 1, (*folders, f.get("name") or ""))
+                    out += await walk_videos(pikpak_service, f["id"], depth + 1, (*folders, f.get("name") or ""), top or f["id"])
             elif is_video(f):
-                out.append((f, folders))
+                out.append(({**f, "top": top}, folders))
         token = page.get("next_page_token")
         if not token:
             return out
@@ -135,7 +154,7 @@ async def _fetch(client: httpx.AsyncClient, kind: str, title: str, year: int | N
     except (httpx.HTTPError, ValueError) as e:
         logger.warning(f"Cinemeta lookup failed for {kind} {title!r}: {e}")
         return None
-    best = best_match(metas, kind, title, year)
+    best = best_match(metas, kind, title, year) or await _by_other_name(client, metas, kind, title, year)
     if best is None:
         return {}
     imdb = best.get("imdb_id") or best.get("id")
@@ -149,6 +168,23 @@ async def _fetch(client: httpx.AsyncClient, kind: str, title: str, year: int | N
         "genres": details.get("genres"),
         "rating": details.get("rating"),
     }
+
+
+async def _by_other_name(client, metas, kind: str, title: str, year: int | None) -> dict[str, Any] | None:
+    """The first result when Wikidata knows it under this title too: "La casa de papel" is Money Heist."""
+    first = metas[0] if metas else {}
+    imdb, got = str(first.get("imdb_id") or first.get("id") or ""), _year_of(first)
+    if not re.fullmatch(r"tt\d{1,10}", imdb) or (kind == "movie" and year and got and abs(year - got) > 1):
+        return None
+    query = f'SELECT ?n WHERE {{ ?f wdt:P345 "{imdb}". {{ ?f rdfs:label ?n }} UNION {{ ?f skos:altLabel ?n }} UNION {{ ?f wdt:P1476 ?n }} }}'
+    try:
+        res = await client.get(WIKIDATA, params={"query": query, "format": "json"}, headers={"User-Agent": "TordroidPlus/2"}, timeout=8.0)
+        res.raise_for_status()
+        names = {_plain(row["n"]["value"]) for row in res.json()["results"]["bindings"]}
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+        logger.warning(f"Other names of {imdb} not found: {e!r}")
+        return None
+    return first if _plain(title) in names else None
 
 
 async def _details(client: httpx.AsyncClient, kind: str, imdb: Any) -> dict[str, Any]:
@@ -206,6 +242,7 @@ def _file(f: dict[str, Any]) -> dict[str, Any]:
         "name": str(f.get("name") or ""),
         "size": int(f.get("size") or 0),
         "added": f.get("created_time") or None,
+        "folder": f.get("top") or "",
     }
 
 
@@ -220,7 +257,7 @@ async def build_catalog(files: list[tuple], cache_manager) -> tuple[dict[str, li
                 break
             fp = parse_media_name(folder)
             p.update(title=fp["title"], year=p["year"] or fp["year"])
-        if not p["title"]:
+        if not p["title"] or not any(is_release_name(n) for n in (f.get("name") or "", *folders)):
             other.append(_file(f))
         elif p["type"] == "series":
             show = shows.setdefault(p["title"].lower(), {"title": p["title"], "year": p["year"], "episodes": []})

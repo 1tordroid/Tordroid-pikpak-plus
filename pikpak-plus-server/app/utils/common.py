@@ -68,6 +68,8 @@ class CacheManager:
             return
 
         expire_time = ttl if ttl is not None else self.ttl
+        if expire_time <= 0:
+            return self.forget(key)  # Redis refuses a time of 0
 
         try:
             self.redis_client.setex(

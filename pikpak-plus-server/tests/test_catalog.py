@@ -86,10 +86,12 @@ def test_catalog_groups_posters_and_caches(test_client, mock_pikpak, memory_supa
     assert res.status_code == 200
     data = res.get_json()
 
-    assert [m["title"] for m in data["movies"]] == ["clip", "The Matrix"]
-    matrix = data["movies"][1]
+    assert [m["title"] for m in data["movies"]] == ["The Matrix"]
+    matrix = data["movies"][0]
     assert matrix["year"] == 1999 and matrix["imdb_id"] == "tt0133093"
     assert matrix["poster"] == "https://img/matrix.jpg" and matrix["description"] == "Neo."
+    assert matrix["files"][0]["folder"] == "" and {e["folder"] for e in data["shows"][0]["episodes"]} == {show}
+    assert not any("clip" in c for c in calls)  # a name that may be private is asked about nowhere
     assert matrix["files"][0]["size"] == 0 and isinstance(matrix["files"][0]["id"], str)
 
     assert len(data["shows"]) == 1
@@ -100,7 +102,7 @@ def test_catalog_groups_posters_and_caches(test_client, mock_pikpak, memory_supa
     assert matrix["genres"] == ["Action", "Sci-Fi"] and matrix["rating"] == 8.7 and matrix["watched"] is False
     assert bb["genres"] == [] and bb["rating"] is None  # no details: the title and poster still show
 
-    assert [o["name"] for o in data["other"]] == ["1080p.mkv"]
+    assert [o["name"] for o in data["other"]] == ["1080p.mkv", "clip.bin"]
     assert "Too Deep" not in str(data)
     first = len(calls)
 
@@ -112,12 +114,12 @@ def test_catalog_groups_posters_and_caches(test_client, mock_pikpak, memory_supa
 
     # Watched shows at once although the catalogue itself is kept; ?fresh=1 looks through the folder again
     memory_supabase.save_progress("user@example.com", matrix["files"][0]["id"], 95, 100, "")
-    drive._add("Late.Arrival.mkv", "drive#file", root)
+    drive._add("Late.Arrival.2016.mkv", "drive#file", root)
     again = test_client.get("/catalog", headers=user).get_json()["movies"]
-    assert [m["watched"] for m in again] == [False, True]
+    assert [m["watched"] for m in again] == [True]
     assert "Late Arrival" in str(test_client.get("/catalog?fresh=1", headers=user).get_json())
-    assert memory_cache.get("cinemeta3:movie:clip:") == {}
-    assert memory_cache.get_ttl("cinemeta3:movie:clip:") == 24 * 3600
+    assert memory_cache.get("cinemeta3:movie:late arrival:2016") == {}
+    assert memory_cache.get_ttl("cinemeta3:movie:late arrival:2016") == 24 * 3600
 
 
 def test_catalog_survives_cinemeta_down(test_client, mock_pikpak, memory_supabase, memory_cache, mock_api, monkeypatch):
@@ -171,3 +173,41 @@ def test_best_match(kind, title, year, names, expected):
 
     match = best_match([{"name": n, "releaseInfo": y} for n, y in names], kind, title, year)
     assert (match or {}).get("name") == expected
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("Dangal.2016.1080p.mkv", True), ("Dangal (2016).mp4", True), ("Dark.S02E01.mkv", True), ("Movie 720p.mp4", True),
+    ("My.Best.Friends.Wedding.1997.BluRay.mkv", True),
+    ("VID_20240115_101500.mp4", False), ("WhatsApp Video 2024-01-15 at 10.15.mp4", False), ("Birthday 2024.mp4", False),
+    ("Riya school play.mp4", False), ("Trip 2023-08-04.mov", False), ("PXL_20230804_1.mp4", False),
+])
+def test_private_names_are_no_films(name, expected):
+    from app.services.catalog import is_release_name
+
+    assert is_release_name(name) is expected
+
+
+@pytest.mark.parametrize("known, year, poster", [("La Casa de Papel", 2017, "mh"), ("Something else", 2017, None)])
+def test_local_name_finds_the_film(test_client, mock_pikpak, memory_supabase, memory_cache, mock_api, monkeypatch, known, year, poster):
+    drive = _install(mock_pikpak, monkeypatch)
+    user = _headers(test_client, "user@example.com", "userPassword123")
+    test_client.get("/my-files", headers=user)
+    root = memory_supabase.get_user_by_email("user@example.com")["pikpak_folder_id"]
+    drive._add("La.casa.de.papel.S01E01.1080p.mkv", "drive#file", root)
+    mock_api.get(url__startswith="https://v3-cinemeta.strem.io/").mock(return_value=httpx.Response(
+        200, json={"metas": [{"id": "tt6468322", "name": "Money Heist", "releaseInfo": "2017-2021", "poster": "mh"}]}))
+    mock_api.get(url__startswith="https://query.wikidata.org/").mock(return_value=httpx.Response(
+        200, json={"results": {"bindings": [{"n": {"value": known}}]}}))
+    assert test_client.get("/catalog", headers=user).get_json()["shows"][0]["poster"] == poster
+
+
+def test_a_cache_time_of_nothing_forgets():
+    from unittest.mock import MagicMock
+
+    from app.utils.common import CacheManager
+
+    cache = CacheManager(60, "")
+    cache.redis_client = MagicMock()
+    cache.set("k", None, ttl=0)
+    cache.redis_client.delete.assert_called_once_with("k")
+    cache.redis_client.setex.assert_not_called()

@@ -27,6 +27,7 @@ def test_no_address_in_any_log_line(formatter):
         log.warning("Performing full username/password login for %s.", ADDRESS)
         log.warning(f"Failed to list files for {ADDRESS}: no answer")
         log.warning("%(r)s", {"r": f"GET /api/admin/users/{ADDRESS.replace('@', '%40')}/logs"})
+        log.warning("twice %s json %s", ADDRESS.replace("@", "%2540"), ADDRESS.replace("@", "\\u0040"))
         log.warning("Names: राम@example.com, o'neil@example.com")
         try:
             raise ValueError(f"no user {ADDRESS}")
@@ -37,7 +38,7 @@ def test_no_address_in_any_log_line(formatter):
         log.removeHandler(handler)
 
     text = out.getvalue()
-    for part in ("some", "person", "tag", "example", "%40"):
+    for part in ("some", "person", "tag", "example", "%40", "%2540", "u0040"):
         assert part not in text
     assert "Failed to list files for [user]: no answer" in text
     assert "Names: [user], [user]" in text

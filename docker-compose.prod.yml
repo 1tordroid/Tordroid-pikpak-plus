@@ -47,10 +47,16 @@ x-server-env: &server-env
   # Small servers: 1 gunicorn worker is plenty for a family
   GUNICORN_WORKERS: ${GUNICORN_WORKERS:-1}
 
+# Old log lines make room for new ones, so the disk never fills up
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
 services:
   web:
     image: ghcr.io/1tordroid/tordroid-plus-web:${IMAGE_TAG:-latest}
     restart: unless-stopped
+    logging: *logging
     depends_on:
       - server
     ports:
@@ -66,6 +72,7 @@ services:
   server:
     image: ghcr.io/1tordroid/tordroid-plus-server:${IMAGE_TAG:-latest}
     restart: unless-stopped
+    logging: *logging
     depends_on:
       - redis
     environment: *server-env
@@ -80,6 +87,7 @@ services:
     image: ghcr.io/1tordroid/tordroid-plus-server:${IMAGE_TAG:-latest}
     command: celery -A app.celery_app.celery_app worker --loglevel=info --concurrency=1
     restart: unless-stopped
+    logging: *logging
     depends_on:
       - redis
       - server
@@ -89,6 +97,7 @@ services:
     image: ghcr.io/1tordroid/tordroid-plus-server:${IMAGE_TAG:-latest}
     command: celery -A app.celery_app.celery_app beat --loglevel=info
     restart: unless-stopped
+    logging: *logging
     depends_on:
       - redis
       - server
@@ -100,6 +109,7 @@ services:
     image: caddy:2-alpine
     profiles: ["https"]
     restart: unless-stopped
+    logging: *logging
     command: caddy reverse-proxy --from ${SITE_DOMAIN:-localhost} --to web:3000
     depends_on:
       - web
@@ -116,6 +126,7 @@ services:
     image: cloudflare/cloudflared:latest
     profiles: ["tunnel"]
     restart: unless-stopped
+    logging: *logging
     command: tunnel --no-autoupdate --config /home/nonroot/.cloudflared/config.yml run
     depends_on:
       - web
@@ -125,6 +136,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    logging: *logging
     command: redis-server --maxmemory 64mb --maxmemory-policy allkeys-lru
     volumes:
       - redis_data:/data

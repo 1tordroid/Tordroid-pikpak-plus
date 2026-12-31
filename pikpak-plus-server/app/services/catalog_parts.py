@@ -9,14 +9,13 @@ from typing import Any
 
 import httpx
 
-from app.services.catalog import HIT_TTL, MISS_TTL, _year_of, lookup_all
+from app.services.catalog import HIT_TTL, MISS_TTL, WIKIDATA, _year_of, lookup_all
 
 logger = logging.getLogger(__name__)
 
 IMDB_ID = re.compile(r"tt[0-9]{5,10}")
 SERIES_META = "https://v3-cinemeta.strem.io/meta/series/{imdb}.json"
 BIG_SERIES = 12
-WIKIDATA = "https://query.wikidata.org/sparql"
 # Film, feature film, animated film, animated feature, anime film, 3D film, TV film (not shorts, shows or plans)
 FILM_TYPES = {"Q11424", "Q24869", "Q202866", "Q29168811", "Q20650540", "Q229390", "Q506240"}
 _SPARQL = """SELECT DISTINCT ?item ?itemLabel ?type ?imdb ?series ?seriesLabel ?ord ?year WHERE {

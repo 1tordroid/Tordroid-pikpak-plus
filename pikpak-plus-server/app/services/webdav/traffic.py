@@ -72,8 +72,8 @@ class TrafficChecker:
             total_usage = base_usage + extra_usage
 
             # Check active premium products
-            active_products = [p for p in transfer_quota.get(
-                'data', []) if p.get('status') == 'active']
+            active_products = [p for p in (transfer_quota.get(
+                'data') or []) if p.get('status') == 'active']
 
             if total_limit == 0:
                 # No limit set, traffic is available

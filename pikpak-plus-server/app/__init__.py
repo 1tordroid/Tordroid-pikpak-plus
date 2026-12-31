@@ -27,8 +27,8 @@ __all__ = ["celery_app", "correlation_id", "create_app"]
 correlation_id: ContextVar[str] = ContextVar("correlation_id", default="")
 
 
-# An address, also as it looks inside a URL (%40)
-EMAIL = re.compile(r"""[^\s@"<>(),;:/=|\[\]{}]{1,64}(?:@|%40)[^\s@"'<>(),;:/|\[\]{}?&]+""")
+# An address, also as it looks inside a URL (%40, %2540) or in JSON
+EMAIL = re.compile(r"""[^\s@"<>(),;:/=|\[\]{}]{1,64}(?:@|%(?:25)*40|\\u0040)[^\s@"'<>(),;:/|\[\]{}?&]+""")
 _plain_record = logging.LogRecord
 
 
