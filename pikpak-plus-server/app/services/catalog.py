@@ -287,7 +287,7 @@ async def build_catalog(files: list[tuple], cache_manager) -> tuple[dict[str, li
                 break
             fp = parse_media_name(folder)
             p.update(title=fp["title"], year=p["year"] or fp["year"])
-            release = is_release_name(f"{folder} {name}")
+            release = is_release_name(folder) or (p["season"] is not None and is_release_name(f"{folder} {name}"))
         if not p["title"] or not release:
             other.append(_file(f))
         elif p["type"] == "series":

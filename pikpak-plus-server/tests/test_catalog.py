@@ -204,7 +204,7 @@ def test_local_name_finds_the_film(test_client, mock_pikpak, memory_supabase, me
 
 
 @pytest.mark.parametrize("folder, name, title", [
-    ("Goa trip 2023", "Riya at the beach.mp4", None), ("Riya birthday", "1080p.mp4", None), ("Riya birthday", "IMG_1234.mp4", None),
+    ("Goa trip 2023", "Riya at the beach.mp4", None), ("Riya birthday", "1080p.mp4", None), ("Riya beach", "1080p.mp4", None), ("Riya birthday", "IMG_1234.mp4", None),
     ("Inception (2010) 1080p", "Inception.mp4", "Inception"), ("Dark (2017)", "S01E02.mkv", "Dark"),
 ])
 def test_a_folder_does_not_speak_for_private_videos(folder, name, title):
