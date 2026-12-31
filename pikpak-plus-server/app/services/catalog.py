@@ -17,7 +17,7 @@ from app.services.family_files import FOLDER_KIND
 
 logger = logging.getLogger(__name__)
 
-VIDEO_EXTS = {"mp4", "mkv", "avi", "mov", "m4v", "webm", "ts", "wmv", "flv"}
+VIDEO_EXTS = {"mp4", "mkv", "avi", "mov", "m4v", "webm", "ts", "wmv", "flv", "divx"}
 CINEMETA = "https://v3-cinemeta.strem.io/catalog/{kind}/top/search={q}.json"
 DETAILS = "https://v3-cinemeta.strem.io/meta/{kind}/{imdb}.json"
 WIKIDATA = "https://query.wikidata.org/sparql"
